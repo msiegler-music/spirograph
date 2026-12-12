@@ -1,0 +1,144 @@
+"""Unit tests for Hypotrochoid DSP math, LFO waveforms, WAV header/length, and codebase invariants."""
+
+import math
+import struct
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def evaluate_hypotrochoid(R: float, r: float, d: float, theta: float):
+    if r == 0 or not math.isfinite(r):
+        return 0.0, 0.0, 1.0
+    diff = R - r
+    ratio = diff / r
+    x = diff * math.cos(theta) + d * math.cos(theta * ratio)
+    y = diff * math.sin(theta) - d * math.sin(theta * ratio)
+    norm = abs(diff) + d or 1.0
+    return x, y, norm
+
+
+def musical_to_theta_per_sec(note: int, octave: int, h_lock: int):
+    safe_h = h_lock if h_lock > 0 else 1
+    midi = 12 + octave * 12 + note
+    target_freq = 440.0 * (2.0 ** ((midi - 69) / 12.0))
+    return midi, target_freq, target_freq / safe_h
+
+
+def evaluate_standard_lfo(wave: str, phase01: float, depth: float, offset: float, duty: float):
+    p = phase01 % 1.0
+    if wave == "sine":
+        raw = math.sin(p * 2.0 * math.pi)
+    elif wave == "square":
+        threshold = max(0.0, min(1.0, duty / 100.0))
+        raw = 1.0 if p < threshold else -1.0
+    elif wave == "triangle":
+        raw = p * 4.0 if p < 0.25 else (2.0 - p * 4.0 if p < 0.75 else p * 4.0 - 4.0)
+    elif wave == "sawtooth":
+        raw = 1.0 - 2.0 * p
+    else:
+        raw = 0.0
+    return raw * depth + offset
+
+
+def evaluate_spo2_target(beat_phase: float, drive: float):
+    p = beat_phase % 1.0
+    systolic = math.exp(-(((p - 0.14) / 0.055) ** 2))
+    dicrotic = 0.42 * math.exp(-(((p - 0.36) / 0.085) ** 2))
+    return min(1.0, systolic + dicrotic) * drive
+
+
+def build_wav_header(duration_sec: int = 5, sample_rate: int = 44100, channels: int = 2, bits: int = 16):
+    num_frames = duration_sec * sample_rate
+    block_align = channels * (bits // 8)
+    byte_rate = sample_rate * block_align
+    data_size = num_frames * block_align
+    header = struct.pack(
+        "<4sI4s4sIHHIIHH4sI",
+        b"RIFF",
+        36 + data_size,
+        b"WAVE",
+        b"fmt ",
+        16,
+        1,
+        channels,
+        sample_rate,
+        byte_rate,
+        block_align,
+        bits,
+        b"data",
+        data_size,
+    )
+    return header, 44 + data_size
+
+
+class TestHypotrochoidMath(unittest.TestCase):
+    def test_hypotrochoid_at_theta_zero(self):
+        x, y, norm = evaluate_hypotrochoid(100, 60, 80, 0.0)
+        self.assertAlmostEqual(x, 120.0, places=6)
+        self.assertAlmostEqual(y, 0.0, places=6)
+        self.assertAlmostEqual(norm, 120.0, places=6)
+        self.assertAlmostEqual(x / norm, 1.0, places=6)
+
+    def test_hypotrochoid_r_zero_safety(self):
+        x, y, norm = evaluate_hypotrochoid(100, 0, 80, 1.234)
+        self.assertEqual((x, y, norm), (0.0, 0.0, 1.0))
+
+    def test_musical_a4_is_440hz(self):
+        # A4 => note=9 (A), octave=4 => midi = 12 + 48 + 9 = 69 => 440 Hz
+        midi, freq, theta_per_sec = musical_to_theta_per_sec(9, 4, 1)
+        self.assertEqual(midi, 69)
+        self.assertAlmostEqual(freq, 440.0, places=6)
+        self.assertAlmostEqual(theta_per_sec, 440.0, places=6)
+
+        _, _, locked = musical_to_theta_per_sec(9, 4, 4)
+        self.assertAlmostEqual(locked, 110.0, places=6)
+
+    def test_lfo_waveforms(self):
+        self.assertAlmostEqual(evaluate_standard_lfo("sine", 0.25, 10.0, 5.0, 50.0), 15.0, places=6)
+        self.assertAlmostEqual(evaluate_standard_lfo("square", 0.1, 10.0, 0.0, 25.0), 10.0, places=6)
+        self.assertAlmostEqual(evaluate_standard_lfo("square", 0.5, 10.0, 0.0, 25.0), -10.0, places=6)
+        self.assertAlmostEqual(evaluate_standard_lfo("triangle", 0.25, 10.0, 0.0, 50.0), 10.0, places=6)
+        self.assertAlmostEqual(evaluate_standard_lfo("sawtooth", 0.0, 10.0, 0.0, 50.0), 10.0, places=6)
+
+    def test_spo2_peak_and_bounds(self):
+        peak = evaluate_spo2_target(0.14, 100.0)
+        baseline = evaluate_spo2_target(0.85, 100.0)
+        self.assertGreater(peak, 95.0)
+        self.assertLess(baseline, 1.0)
+
+    def test_wav_header_and_5s_length(self):
+        header, total_bytes = build_wav_header(5, 44100, 2, 16)
+        self.assertEqual(len(header), 44)
+        self.assertEqual(header[0:4], b"RIFF")
+        self.assertEqual(header[8:12], b"WAVE")
+        self.assertEqual(header[12:16], b"fmt ")
+        self.assertEqual(header[36:40], b"data")
+        self.assertEqual(total_bytes, 44 + 220500 * 4)
+
+    def test_project_structure_and_no_script_processor(self):
+        required = [
+            "index.html",
+            "src/main.js",
+            "src/state/synthState.js",
+            "src/dsp/hypotrochoidMath.js",
+            "src/audio/hypotrochoid.worklet.js",
+            "src/audio/audioEngine.js",
+            "src/audio/wavExporter.js",
+            "src/visuals/oscilloscopeRenderer.js",
+            "src/visuals/spectrumRenderer.js",
+            "src/ui/controls.js",
+            "src/styles/main.css",
+        ]
+        for rel in required:
+            path = ROOT / rel
+            self.assertTrue(path.exists(), f"Missing required file: {rel}")
+            if rel.startswith("src/"):
+                content = path.read_text(encoding="utf-8")
+                self.assertNotIn("ScriptProcessorNode", content)
+                self.assertNotIn("createScriptProcessor", content)
+
+
+if __name__ == "__main__":
+    unittest.main()

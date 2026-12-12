@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Quadrature Oscillator Synthesizer</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <style>
+    body { 
+      margin: 0; 
+      overflow: hidden;
+      background-color: #000;
+      font-family: monospace;
+      color: white;
+    }
+    canvas { 
+      display: block; 
+    }
+    #controls-wrapper {
+        position: absolute;
+        top: 10px;
+        left: 10px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+    }
+    .controls { 
+      background-color: rgba(0,0,0,0.7);
+      padding: 10px;
+      border-radius: 8px;
+    }
+    .control-group { margin-bottom: 10px; }
+    .control-group h4 { margin: 0 0 10px 0; text-align: center; border-bottom: 1px solid #444; padding-bottom: 5px; }
+    .param-grid {
+        display: grid;
+        grid-template-columns: auto 1fr auto auto;
+        gap: 5px 10px;
+        align-items: center;
+    }
+    .param-grid label { text-align: right; }
+    .param-grid input[type="range"] { width: 120px; }
+    .param-grid span { width: 50px; }
+    #lfo-panel .param-grid {
+         grid-template-columns: auto 1fr auto;
+    }
+
+    #mapping-matrix {
+        margin-top: 15px;
+    }
+    .matrix-grid {
+        display: grid;
+        grid-template-columns: 50px 1fr 1fr;
+        gap: 10px;
+        text-align: center;
+    }
+    .matrix-cell {
+        background-color: #222;
+        padding: 5px;
+        border-radius: 4px;
+    }
+    .matrix-cell label {
+        display: inline-block;
+        width: 30px;
+    }
+    .matrix-cell select {
+        background: #444;
+        color: white;
+        border: 1px solid #666;
+    }
+
+    #presentation-controls {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      width: 240px;
+    }
+    .eq-section {
+      margin-top: 12px;
+      border-top: 1px solid #444;
+      padding-top: 8px;
+    }
+    .eq-section h4 {
+      margin: 0 0 8px 0;
+      text-align: center;
+    }
+    .eq-grid {
+      display: grid;
+      grid-template-columns: repeat(6, 1fr);
+      gap: 4px;
+      text-align: center;
+    }
+    .eq-band {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+    }
+    .eq-slider {
+      writing-mode: vertical-lr;
+      direction: rtl;
+      height: 80px;
+      width: 20px;
+    }
+    .eq-val {
+      font-size: 10px;
+      color: #8f8;
+    }
+    .eq-freq {
+      font-size: 10px;
+      color: #aaa;
+    }
+    .patch-section {
+      margin-top: 12px;
+      border-top: 1px solid #444;
+      padding-top: 8px;
+    }
+    .patch-section h4 {
+      margin: 0 0 8px 0;
+      text-align: center;
+    }
+    .patch-row {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 6px;
+    }
+    .patch-row input[type="text"],
+    .patch-row select {
+      flex: 1;
+      min-width: 0;
+      background: #222;
+      color: #fff;
+      border: 1px solid #555;
+      border-radius: 3px;
+      padding: 3px 5px;
+      font-family: monospace;
+      font-size: 11px;
+    }
+    .patch-row button {
+      background: #333;
+      color: #fff;
+      border: 1px solid #666;
+      border-radius: 3px;
+      padding: 3px 7px;
+      font-family: monospace;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    .patch-row button:hover {
+      background: #444;
+    }
+    #patch-status {
+      font-size: 10px;
+      color: #8f8;
+      min-height: 13px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="main-canvas"></canvas>
+
+  <div id="controls-wrapper">
+    <div id="osc-params" class="controls">
+      <div class="control-group">
+        <h4>Oscillator 1 (f1)</h4>
+        <div class="param-grid">
+            <label>Note</label><input type="range" id="f1_note" min="0" max="11" value="9"><span id="f1_note_val">A</span><span></span>
+            <label>Octave</label><input type="range" id="f1_oct" min="0" max="8" value="2"><span id="f1_oct_val">2</span><span></span>
+            <label>Semi</label><input type="range" id="f1_semi" min="-50" max="50" value="0"><span id="f1_semi_val">0</span><input type="checkbox" id="lfo-f1_semi-enable" title="Modulate F1 Semitones">
+            <label>Phase</label><input type="range" id="f1_phase" min="0" max="360" value="0"><span id="f1_phase_val">0°</span><input type="checkbox" id="lfo-f1_phase-enable" title="Modulate F1 Phase">
+        </div>
+      </div>
+       <div class="control-group">
+        <h4>Oscillator 2 (f2)</h4>
+        <div class="param-grid">
+            <label>Note</label><input type="range" id="f2_note" min="0" max="11" value="4"><span id="f2_note_val">E</span><span></span>
+            <label>Octave</label><input type="range" id="f2_oct" min="0" max="8" value="3"><span id="f2_oct_val">3</span><span></span>
+            <label>Semi</label><input type="range" id="f2_semi" min="-50" max="50" value="0"><span id="f2_semi_val">0</span><input type="checkbox" id="lfo-f2_semi-enable" title="Modulate F2 Semitones">
+            <label>Phase</label><input type="range" id="f2_phase" min="0" max="360" value="0"><span id="f2_phase_val">0°</span><input type="checkbox" id="lfo-f2_phase-enable" title="Modulate F2 Phase">
+        </div>
+      </div>
+       <div class="control-group">
+        <h4>Mix</h4>
+        <div class="param-grid">
+            <label>k</label><input type="range" id="k" min="0" max="100" value="50"><span id="k_val">0.50</span><input type="checkbox" id="lfo-k-enable" title="Modulate K">
+        </div>
+      </div>
+    </div>
+    
+    <div id="lfo-panel" class="controls">
+       <h4>LFO</h4>
+        <div id="lfo-controls" class="param-grid">
+            <label>Wave:</label> <select id="lfo-wave"><option>sine</option><option>square</option><option>triangle</option><option>sawtooth</option></select><span></span>
+            <label>Rate:</label> <input type="range" id="lfo-rate" min="0" max="5" value="0.5" step="0.01"><span id="lfo-rate-val">0.50Hz</span>
+            <label>Depth:</label> <input type="range" id="lfo-depth" min="0" max="50" value="10" step="0.1"><span id="lfo-depth-val">10.0</span>
+        </div>
+    </div>
+    
+     <div id="mapping-matrix" class="controls">
+        <h4>Mapping Matrix</h4>
+        <div class="matrix-grid">
+            <div></div><div><b>Osc 1</b></div><div><b>Osc 2</b></div>
+
+            <b>X-Out</b>
+            <div class="matrix-cell">
+                <label for="map_x_sin_1">Sin</label><select id="map_x_sin_1"><option>0</option><option selected>k</option><option>1-k</option><option>k-1</option></select><br>
+                <label for="map_x_cos_1">Cos</label><select id="map_x_cos_1"><option>0</option><option>k</option><option>1-k</option><option>k-1</option></select>
+            </div>
+            <div class="matrix-cell">
+                <label for="map_x_sin_2">Sin</label><select id="map_x_sin_2"><option>0</option><option>k</option><option>1-k</option><option>k-1</option></select><br>
+                <label for="map_x_cos_2">Cos</label><select id="map_x_cos_2"><option>0</option><option>k</option><option selected>1-k</option><option>k-1</option></select>
+            </div>
+
+            <b>Y-Out</b>
+            <div class="matrix-cell">
+                <label for="map_y_sin_1">Sin</label><select id="map_y_sin_1"><option>0</option><option>k</option><option>1-k</option><option>k-1</option></select><br>
+                <label for="map_y_cos_1">Cos</label><select id="map_y_cos_1"><option>0</option><option selected>k</option><option>1-k</option><option>k-1</option></select>
+            </div>
+            <div class="matrix-cell">
+                <label for="map_y_sin_2">Sin</label><select id="map_y_sin_2"><option>0</option><option>k</option><option>1-k</option><option selected>k-1</option></select><br>
+                <label for="map_y_cos_2">Cos</label><select id="map_y_cos_2"><option>0</option><option>k</option><option>1-k</option><option>k-1</option></select>
+            </div>
+        </div>
+    </div>
+  </div>
+  
+  <div id="presentation-controls" class="controls" style="position: absolute; top: 10px; right: 10px;">
+      Volume: <input type="range" id="vol" min="0" max="1" value="1" step="0.01"><br>
+      Persistence (ms): <input type="range" id="p" min="0" max="1000" value="200"><br>
+      <button id="audioToggle">Start Audio</button>
+
+      <div class="eq-section">
+        <h4>6-Band EQ (dB)</h4>
+        <div class="eq-grid">
+          <div class="eq-band">
+            <span class="eq-val" id="eq-val-0">0</span>
+            <input type="range" class="eq-slider" data-eq-index="0" min="-40" max="0" step="1" value="0">
+            <span class="eq-freq">500</span>
+          </div>
+          <div class="eq-band">
+            <span class="eq-val" id="eq-val-1">0</span>
+            <input type="range" class="eq-slider" data-eq-index="1" min="-40" max="0" step="1" value="0">
+            <span class="eq-freq">1k</span>
+          </div>
+          <div class="eq-band">
+            <span class="eq-val" id="eq-val-2">0</span>
+            <input type="range" class="eq-slider" data-eq-index="2" min="-40" max="0" step="1" value="0">
+            <span class="eq-freq">2k</span>
+          </div>
+          <div class="eq-band">
+            <span class="eq-val" id="eq-val-3">0</span>
+            <input type="range" class="eq-slider" data-eq-index="3" min="-40" max="0" step="1" value="0">
+            <span class="eq-freq">4k</span>
+          </div>
+          <div class="eq-band">
+            <span class="eq-val" id="eq-val-4">0</span>
+            <input type="range" class="eq-slider" data-eq-index="4" min="-40" max="0" step="1" value="0">
+            <span class="eq-freq">8k</span>
+          </div>
+          <div class="eq-band">
+            <span class="eq-val" id="eq-val-5">0</span>
+            <input type="range" class="eq-slider" data-eq-index="5" min="-40" max="0" step="1" value="0">
+            <span class="eq-freq">16k</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="patch-section">
+        <h4>Patches</h4>
+        <div class="patch-row">
+          <input type="text" id="patch-name" placeholder="Patch name...">
+          <button type="button" id="patch-save">Save</button>
+        </div>
+        <div class="patch-row">
+          <select id="patch-list"></select>
+          <button type="button" id="patch-load">Load</button>
+          <button type="button" id="patch-delete">Del</button>
+        </div>
+        <div id="patch-status"></div>
+      </div>
+  </div>
+
+  <script>
+    (function() {
+        // --- DOM Elements ---
+        const canvas = document.getElementById('main-canvas'), ctx = canvas.getContext('2d');
+        const audioToggleButton = document.getElementById('audioToggle');
+        
+        const params = {
+            f1_note: document.getElementById('f1_note'), f1_oct: document.getElementById('f1_oct'), f1_semi: document.getElementById('f1_semi'), f1_phase: document.getElementById('f1_phase'),
+            f2_note: document.getElementById('f2_note'), f2_oct: document.getElementById('f2_oct'), f2_semi: document.getElementById('f2_semi'), f2_phase: document.getElementById('f2_phase'),
+            k: document.getElementById('k'),
+            vol: document.getElementById('vol'), p: document.getElementById('p'),
+            lfo_wave: document.getElementById('lfo-wave'), lfo_rate: document.getElementById('lfo-rate'), lfo_depth: document.getElementById('lfo-depth'),
+            lfo_f1_semi_enable: document.getElementById('lfo-f1_semi-enable'),
+            lfo_f1_phase_enable: document.getElementById('lfo-f1_phase-enable'),
+            lfo_f2_semi_enable: document.getElementById('lfo-f2_semi-enable'),
+            lfo_f2_phase_enable: document.getElementById('lfo-f2_phase-enable'),
+            lfo_k_enable: document.getElementById('lfo-k-enable'),
+        };
+
+        const mappings = {
+            x_sin_1: document.getElementById('map_x_sin_1'), x_cos_1: document.getElementById('map_x_cos_1'),
+            x_sin_2: document.getElementById('map_x_sin_2'), x_cos_2: document.getElementById('map_x_cos_2'),
+            y_sin_1: document.getElementById('map_y_sin_1'), y_cos_1: document.getElementById('map_y_cos_1'),
+            y_sin_2: document.getElementById('map_y_sin_2'), y_cos_2: document.getElementById('map_y_cos_2'),
+        };
+        
+        const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+        const eqFrequencies = [500, 1000, 2000, 4000, 8000, 16000];
+        const eqSliders = Array.from(document.querySelectorAll('.eq-slider'));
+        const PATCH_STORAGE_KEY = 'quad_synth_patches_v1';
+        const patchNameInput = document.getElementById('patch-name');
+        const patchListSelect = document.getElementById('patch-list');
+        const patchSaveBtn = document.getElementById('patch-save');
+        const patchLoadBtn = document.getElementById('patch-load');
+        const patchDeleteBtn = document.getElementById('patch-delete');
+        const patchStatus = document.getElementById('patch-status');
+
+        // --- State Variables ---
+        let audioCtx, scriptProcessor, gainNode, eqNodes = [];
+        let isAudioPlaying = false;
+        let audioPhase1 = 0, audioPhase2 = 0;
+        let visualPhase1 = 0, visualPhase2 = 0;
+        let lastX = 0, lastY = 0, lastTime = 0;
+
+        // --- Audio Generation ---
+        function getMappingValue(selection, k) {
+            switch(selection) {
+                case '0': return 0;
+                case 'k': return k;
+                case '1-k': return 1 - k;
+                case 'k-1': return k - 1;
+            }
+            return 0;
+        }
+
+        function audioProcessCallback(event) {
+            const outputL = event.outputBuffer.getChannelData(0);
+            const outputR = event.outputBuffer.getChannelData(1);
+            const sampleRate = audioCtx.sampleRate;
+            const time = audioCtx.currentTime;
+
+            for (let i = 0; i < outputL.length; i++) {
+                const sampleTime = time + i / sampleRate;
+                const lfoVal = calculateLfo(sampleTime);
+
+                const f1 = getFreqFromControls('f1', lfoVal);
+                const f2 = getFreqFromControls('f2', lfoVal);
+                
+                const phaseOffset1 = getPhaseFromControls('f1', lfoVal);
+                const phaseOffset2 = getPhaseFromControls('f2', lfoVal);
+
+                audioPhase1 += (f1 * 2 * Math.PI) / sampleRate;
+                audioPhase2 += (f2 * 2 * Math.PI) / sampleRate;
+                
+                const k_base = +params.k.value / 100.0;
+                const k = Math.max(0, Math.min(1, k_base + (params.lfo_k_enable.checked ? lfoVal / 100.0 : 0)));
+
+                const f1_sin = Math.sin(audioPhase1 + phaseOffset1), f1_cos = Math.cos(audioPhase1 + phaseOffset1);
+                const f2_sin = Math.sin(audioPhase2 + phaseOffset2), f2_cos = Math.cos(audioPhase2 + phaseOffset2);
+                
+                let x = 0, y = 0;
+                x += f1_sin * getMappingValue(mappings.x_sin_1.value, k);
+                x += f1_cos * getMappingValue(mappings.x_cos_1.value, k);
+                x += f2_sin * getMappingValue(mappings.x_sin_2.value, k);
+                x += f2_cos * getMappingValue(mappings.x_cos_2.value, k);
+                
+                y += f1_sin * getMappingValue(mappings.y_sin_1.value, k);
+                y += f1_cos * getMappingValue(mappings.y_cos_1.value, k);
+                y += f2_sin * getMappingValue(mappings.y_sin_2.value, k);
+                y += f2_cos * getMappingValue(mappings.y_cos_2.value, k);
+
+                const norm = 2.0; 
+                outputL[i] = x / norm;
+                outputR[i] = y / norm;
+            }
+        }
+
+        // --- LFO ---
+        function calculateLfo(time) {
+            const rate = +params.lfo_rate.value;
+            const depth = +params.lfo_depth.value;
+            const phase = (time * rate * 2 * Math.PI);
+            switch(params.lfo_wave.value) {
+                case 'sine': return Math.sin(phase) * depth;
+                case 'square': return ((phase % (2*Math.PI)) < Math.PI ? 1 : -1) * depth;
+                case 'triangle': return (Math.asin(Math.sin(phase)) * (2/Math.PI)) * depth;
+                case 'sawtooth': return (1 - 2 * ((phase / (2*Math.PI)) % 1)) * depth;
+            }
+            return 0;
+        }
+
+        // --- App Logic ---
+        async function toggleAudio() {
+            if (isAudioPlaying) {
+                if(scriptProcessor) scriptProcessor.disconnect();
+                if (audioCtx) await audioCtx.close();
+                audioCtx = null; eqNodes = []; isAudioPlaying = false;
+                audioToggleButton.textContent = 'Start Audio';
+            } else {
+                try {
+                    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                    if (audioCtx.state === 'suspended') await audioCtx.resume();
+                    scriptProcessor = audioCtx.createScriptProcessor(4096, 0, 2);
+                    scriptProcessor.onaudioprocess = audioProcessCallback;
+                    gainNode = audioCtx.createGain();
+
+                    eqNodes = eqFrequencies.map((freq, idx) => {
+                        const filter = audioCtx.createBiquadFilter();
+                        filter.type = 'peaking';
+                        filter.frequency.value = freq;
+                        filter.Q.value = 1.41;
+                        filter.gain.value = +eqSliders[idx].value;
+                        return filter;
+                    });
+
+                    let prevNode = scriptProcessor;
+                    prevNode.connect(gainNode);
+                    prevNode = gainNode;
+                    for (const eq of eqNodes) {
+                        prevNode.connect(eq);
+                        prevNode = eq;
+                    }
+                    prevNode.connect(audioCtx.destination);
+                    
+                    updateAllDisplays();
+                    isAudioPlaying = true;
+                    audioToggleButton.textContent = 'Stop Audio';
+                } catch(e) {
+                    console.error("Error setting up audio:", e);
+                }
+            }
+        }
+        
+        function getFreqFromControls(prefix, lfoVal = 0) {
+            const note = +params[`${prefix}_note`].value;
+            const octave = +params[`${prefix}_oct`].value;
+            const semi_base = +params[`${prefix}_semi`].value;
+            
+            const lfo_semi = params[`lfo_${prefix}_semi_enable`].checked ? lfoVal : 0;
+            const semi = (semi_base + lfo_semi) / 100.0;
+            
+            const midiNote = 12 + (octave * 12) + note + semi;
+            return 440 * Math.pow(2, (midiNote - 69) / 12);
+        }
+
+        function getPhaseFromControls(prefix, lfoVal = 0) {
+            const phase_base = +params[`${prefix}_phase`].value;
+            const lfo_phase = params[`lfo_${prefix}_phase_enable`].checked ? lfoVal : 0;
+            return (phase_base + lfo_phase) * (Math.PI / 180);
+        }
+
+        function updateAllDisplays() {
+            document.getElementById('f1_note_val').textContent = noteNames[+params.f1_note.value];
+            document.getElementById('f1_oct_val').textContent = params.f1_oct.value;
+            document.getElementById('f1_semi_val').textContent = params.f1_semi.value;
+            document.getElementById('f1_phase_val').textContent = params.f1_phase.value + '°';
+
+            document.getElementById('f2_note_val').textContent = noteNames[+params.f2_note.value];
+            document.getElementById('f2_oct_val').textContent = params.f2_oct.value;
+            document.getElementById('f2_semi_val').textContent = params.f2_semi.value;
+            document.getElementById('f2_phase_val').textContent = params.f2_phase.value + '°';
+
+            document.getElementById('k_val').textContent = (+params.k.value/100).toFixed(2);
+            document.getElementById('lfo-rate-val').textContent = (+params.lfo_rate.value).toFixed(2) + 'Hz';
+            document.getElementById('lfo-depth-val').textContent = (+params.lfo_depth.value).toFixed(1);
+
+            if(gainNode) gainNode.gain.value = +params.vol.value;
+
+            eqSliders.forEach((slider, idx) => {
+                const val = +slider.value;
+                const label = document.getElementById(`eq-val-${idx}`);
+                if (label) label.textContent = val;
+                if (eqNodes[idx]) eqNodes[idx].gain.value = val;
+            });
+        }
+
+        function mainLoop(currentTime) {
+            if (!lastTime) lastTime = currentTime;
+            const dt = (currentTime - lastTime) / 1000.0;
+            const time = currentTime / 1000.0;
+            lastTime = currentTime;
+            
+            const persistence = +params.p.value;
+            
+            const lfoVal = calculateLfo(time);
+            const f1 = getFreqFromControls('f1', lfoVal);
+            const f2 = getFreqFromControls('f2', lfoVal);
+            const phaseOffset1 = getPhaseFromControls('f1', lfoVal);
+            const phaseOffset2 = getPhaseFromControls('f2', lfoVal);
+
+            const k_base = +params.k.value / 100.0;
+            const k = Math.max(0, Math.min(1, k_base + (params.lfo_k_enable.checked ? lfoVal / 100.0 : 0)));
+
+            const visualThetaStep1 = (f1 * 2 * Math.PI * dt);
+            const visualThetaStep2 = (f2 * 2 * Math.PI * dt);
+            
+            ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); 
+            const alpha = persistence > 0 ? Math.min(1, dt / (persistence / 1000)) : 1;
+            ctx.fillStyle = `rgba(0, 0, 0, ${alpha})`; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.restore();
+            
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 1.5;
+            ctx.beginPath();
+            ctx.moveTo(lastX, lastY);
+            
+            const pointsToDraw = 200;
+            const step1 = visualThetaStep1 / pointsToDraw;
+            const step2 = visualThetaStep2 / pointsToDraw;
+            let currentTheta1 = visualPhase1;
+            let currentTheta2 = visualPhase2;
+            let nextX, nextY;
+
+            for(let i = 0; i < pointsToDraw; i++) {
+                currentTheta1 += step1;
+                currentTheta2 += step2;
+                const sin1 = Math.sin(currentTheta1 + phaseOffset1), cos1 = Math.cos(currentTheta1 + phaseOffset1);
+                const sin2 = Math.sin(currentTheta2 + phaseOffset2), cos2 = Math.cos(currentTheta2 + phaseOffset2);
+
+                let x = 0, y = 0;
+                x += sin1 * getMappingValue(mappings.x_sin_1.value, k);
+                x += cos1 * getMappingValue(mappings.x_cos_1.value, k);
+                x += sin2 * getMappingValue(mappings.x_sin_2.value, k);
+                x += cos2 * getMappingValue(mappings.x_cos_2.value, k);
+                
+                y += sin1 * getMappingValue(mappings.y_sin_1.value, k);
+                y += cos1 * getMappingValue(mappings.y_cos_1.value, k);
+                y += sin2 * getMappingValue(mappings.y_sin_2.value, k);
+                y += cos2 * getMappingValue(mappings.y_cos_2.value, k);
+                
+                const scale = Math.min(canvas.width, canvas.height) / 4.0;
+                nextX = x * scale;
+                nextY = y * scale;
+                ctx.lineTo(nextX, nextY);
+            }
+            ctx.stroke();
+
+            visualPhase1 = currentTheta1 % (2 * Math.PI);
+            visualPhase2 = currentTheta2 % (2 * Math.PI);
+            lastX = nextX;
+            lastY = nextY;
+            
+            requestAnimationFrame(mainLoop);
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            ctx.translate(canvas.width / 2, canvas.height / 2);
+        }
+        
+        // --- Patch Load / Save Macros (localStorage) ---
+        function getStoredPatches() {
+            try {
+                const raw = localStorage.getItem(PATCH_STORAGE_KEY);
+                const parsed = raw ? JSON.parse(raw) : {};
+                return parsed && typeof parsed === 'object' ? parsed : {};
+            } catch {
+                return {};
+            }
+        }
+
+        function setStoredPatches(patches) {
+            try {
+                localStorage.setItem(PATCH_STORAGE_KEY, JSON.stringify(patches));
+            } catch (e) {
+                console.error('Failed to save patches to localStorage:', e);
+            }
+        }
+
+        function refreshPatchList(selectedName = '') {
+            const patches = getStoredPatches();
+            const names = Object.keys(patches).sort((a, b) => a.localeCompare(b));
+            patchListSelect.innerHTML = '';
+            if (names.length === 0) {
+                const opt = document.createElement('option');
+                opt.value = '';
+                opt.textContent = '-- No saved patches --';
+                patchListSelect.appendChild(opt);
+                return;
+            }
+            for (const name of names) {
+                const opt = document.createElement('option');
+                opt.value = name;
+                opt.textContent = name;
+                if (name === selectedName) opt.selected = true;
+                patchListSelect.appendChild(opt);
+            }
+        }
+
+        function captureCurrentPatch() {
+            const paramValues = {};
+            for (const key in params) {
+                const el = params[key];
+                if (!el) continue;
+                paramValues[key] = el.type === 'checkbox' ? el.checked : el.value;
+            }
+            const mappingValues = {};
+            for (const key in mappings) {
+                if (mappings[key]) mappingValues[key] = mappings[key].value;
+            }
+            const eqValues = eqSliders.map((s) => s.value);
+            return { params: paramValues, mappings: mappingValues, eq: eqValues };
+        }
+
+        function applyPatch(patch) {
+            if (!patch) return;
+            if (patch.params) {
+                for (const key in patch.params) {
+                    const el = params[key];
+                    if (!el) continue;
+                    if (el.type === 'checkbox') {
+                        el.checked = Boolean(patch.params[key]);
+                    } else {
+                        el.value = String(patch.params[key]);
+                    }
+                }
+            }
+            if (patch.mappings) {
+                for (const key in patch.mappings) {
+                    if (mappings[key]) mappings[key].value = String(patch.mappings[key]);
+                }
+            }
+            if (Array.isArray(patch.eq)) {
+                eqSliders.forEach((slider, idx) => {
+                    if (patch.eq[idx] !== undefined) slider.value = String(patch.eq[idx]);
+                });
+            }
+            updateAllDisplays();
+        }
+
+        function saveCurrentPatch() {
+            const name = patchNameInput.value.trim();
+            if (!name) {
+                patchStatus.textContent = 'Enter a patch name first';
+                return;
+            }
+            const patches = getStoredPatches();
+            patches[name] = captureCurrentPatch();
+            setStoredPatches(patches);
+            refreshPatchList(name);
+            patchStatus.textContent = `Saved "${name}"`;
+        }
+
+        function loadSelectedPatch() {
+            const name = patchListSelect.value;
+            if (!name) return;
+            const patches = getStoredPatches();
+            if (!patches[name]) return;
+            applyPatch(patches[name]);
+            patchNameInput.value = name;
+            patchStatus.textContent = `Loaded "${name}"`;
+        }
+
+        function deleteSelectedPatch() {
+            const name = patchListSelect.value;
+            if (!name) return;
+            const patches = getStoredPatches();
+            delete patches[name];
+            setStoredPatches(patches);
+            refreshPatchList();
+            patchStatus.textContent = `Deleted "${name}"`;
+        }
+
+        function init() {
+            for(const key in params) {
+                if(params[key]) {
+                    params[key].addEventListener('input', updateAllDisplays);
+                }
+            }
+             for(const key in mappings) {
+                if(mappings[key]) {
+                    mappings[key].addEventListener('change', updateAllDisplays);
+                }
+            }
+            eqSliders.forEach((slider) => {
+                slider.addEventListener('input', updateAllDisplays);
+            });
+            patchSaveBtn.addEventListener('click', saveCurrentPatch);
+            patchLoadBtn.addEventListener('click', loadSelectedPatch);
+            patchDeleteBtn.addEventListener('click', deleteSelectedPatch);
+            patchNameInput.addEventListener('keydown', (e) => {
+                if (e.key === 'Enter') saveCurrentPatch();
+            });
+            refreshPatchList();
+            audioToggleButton.addEventListener('click', toggleAudio);
+            window.onresize = resize;
+            
+            resize();
+            updateAllDisplays();
+            requestAnimationFrame(mainLoop);
+        }
+
+        init();
+    })();
+  </script>
+</body>
+</html>

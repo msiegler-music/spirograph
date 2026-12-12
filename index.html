@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hypotrochoid X-Y Audio/Visual Synthesizer</title>
+  <link rel="stylesheet" href="./src/styles/main.css" />
+</head>
+<body>
+  <canvas id="oscilloscope-canvas"></canvas>
+
+  <!-- Left HUD: Geometry, LFO, Speed -->
+  <aside id="left-panel" class="hud-column">
+    <section class="panel">
+      <h3>Hypotrochoid Geometry</h3>
+
+      <!-- R Parameter -->
+      <div class="param-block">
+        <div class="param-header">
+          <span class="param-name">R (Fixed)</span>
+          <span id="R-mod-readout" class="mod-readout">(100.00)</span>
+          <label class="lfo-check"><input type="checkbox" id="lfo-R-enable" /> LFO</label>
+        </div>
+        <div class="slider-row">
+          <button type="button" class="step-btn" data-step-target="R_int" data-step-delta="-1">-</button>
+          <input type="range" id="R_int" min="1" max="200" step="1" value="100" />
+          <button type="button" class="step-btn" data-step-target="R_int" data-step-delta="1">+</button>
+          <span id="R_int_val" class="val-label">100</span>
+        </div>
+        <div class="slider-row frac-row">
+          <span class="sub-label">.frac</span>
+          <input type="range" id="R_frac" min="0" max="99" step="1" value="0" />
+          <span id="R_frac_val" class="val-label">.00</span>
+        </div>
+      </div>
+
+      <!-- r Parameter -->
+      <div class="param-block">
+        <div class="param-header">
+          <span class="param-name">r (Rolling)</span>
+          <span id="r-mod-readout" class="mod-readout">(60.00)</span>
+          <label class="lfo-check"><input type="checkbox" id="lfo-r-enable" /> LFO</label>
+        </div>
+        <div class="slider-row">
+          <button type="button" class="step-btn" data-step-target="r_int" data-step-delta="-1">-</button>
+          <input type="range" id="r_int" min="1" max="200" step="1" value="60" />
+          <button type="button" class="step-btn" data-step-target="r_int" data-step-delta="1">+</button>
+          <span id="r_int_val" class="val-label">60</span>
+        </div>
+        <div class="slider-row frac-row">
+          <span class="sub-label">.frac</span>
+          <input type="range" id="r_frac" min="0" max="99" step="1" value="0" />
+          <span id="r_frac_val" class="val-label">.00</span>
+        </div>
+      </div>
+
+      <!-- d Parameter -->
+      <div class="param-block">
+        <div class="param-header">
+          <span class="param-name">d (Arm)</span>
+          <span id="d-mod-readout" class="mod-readout">(80.00)</span>
+          <label class="lfo-check"><input type="checkbox" id="lfo-d-enable" /> LFO</label>
+        </div>
+        <div class="slider-row">
+          <button type="button" class="step-btn" data-step-target="d_int" data-step-delta="-1">-</button>
+          <input type="range" id="d_int" min="1" max="200" step="1" value="80" />
+          <button type="button" class="step-btn" data-step-target="d_int" data-step-delta="1">+</button>
+          <span id="d_int_val" class="val-label">80</span>
+        </div>
+        <div class="slider-row frac-row">
+          <span class="sub-label">.frac</span>
+          <input type="range" id="d_frac" min="0" max="99" step="1" value="0" />
+          <span id="d_frac_val" class="val-label">.00</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>LFO Modulation</h3>
+      <div class="control-row">
+        <label for="lfo-wave">Wave</label>
+        <select id="lfo-wave">
+          <option value="sine">sine</option>
+          <option value="square">square</option>
+          <option value="triangle">triangle</option>
+          <option value="sawtooth">sawtooth</option>
+          <option value="spo2">spo2</option>
+        </select>
+      </div>
+
+      <div id="lfo-standard-controls">
+        <div class="control-row">
+          <label for="lfo-rate">Rate</label>
+          <input type="range" id="lfo-rate" min="0" max="5" step="0.01" value="0.25" />
+          <span id="lfo-rate-val" class="val-label">0.25Hz</span>
+        </div>
+        <div class="control-row">
+          <label for="lfo-depth">Depth</label>
+          <input type="range" id="lfo-depth" min="0" max="50" step="0.1" value="18.0" />
+          <span id="lfo-depth-val" class="val-label">18.0</span>
+        </div>
+        <div class="control-row">
+          <label for="lfo-offset">Offset</label>
+          <input type="range" id="lfo-offset" min="-50" max="50" step="0.1" value="0" />
+          <span id="lfo-offset-val" class="val-label">0.0</span>
+        </div>
+        <div class="control-row">
+          <label for="lfo-duty">Duty</label>
+          <input type="range" id="lfo-duty" min="0" max="100" step="1" value="50" />
+          <span id="lfo-duty-val" class="val-label">50%</span>
+        </div>
+      </div>
+
+      <div id="lfo-spo2-controls" class="hidden">
+        <div class="control-row">
+          <label for="lfo-bpm">BPM</label>
+          <input type="range" id="lfo-bpm" min="40" max="180" step="1" value="72" />
+          <span id="lfo-bpm-val" class="val-label">72</span>
+        </div>
+        <div class="control-row">
+          <label for="lfo-drive">Drive</label>
+          <input type="range" id="lfo-drive" min="1" max="500" step="1" value="45" />
+          <span id="lfo-drive-val" class="val-label">45</span>
+        </div>
+        <div class="control-row">
+          <label for="lfo-smooth">Smooth</label>
+          <input type="range" id="lfo-smooth" min="0" max="0.99" step="0.01" value="0.85" />
+          <span id="lfo-smooth-val" class="val-label">0.85</span>
+        </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Frequency / Speed</h3>
+      <div class="radio-row">
+        <label><input type="radio" name="speed-mode" id="mode-musical" value="musical" checked /> Musical</label>
+        <label><input type="radio" name="speed-mode" id="mode-manual" value="manual" /> Manual</label>
+      </div>
+
+      <fieldset id="musical-group" class="mode-group">
+        <div class="control-row">
+          <label for="note">Note</label>
+          <input type="range" id="note" min="0" max="11" step="1" value="9" />
+          <span id="note-val" class="val-label">A</span>
+        </div>
+        <div class="control-row">
+          <label for="octave">Octave</label>
+          <input type="range" id="octave" min="0" max="8" step="1" value="2" />
+          <span id="octave-val" class="val-label">2</span>
+        </div>
+        <div class="control-row">
+          <label for="h-lock">Lock</label>
+          <input type="range" id="h-lock" min="1" max="10" step="1" value="1" />
+          <span id="h-lock-val" class="val-label">F1</span>
+        </div>
+      </fieldset>
+
+      <fieldset id="manual-group" class="mode-group">
+        <div class="control-row">
+          <label for="speed-hz">Speed</label>
+          <input type="range" id="speed-hz" min="20" max="20000" step="0.1" value="110" />
+          <input type="number" id="speed-hz-num" min="20" max="20000" step="0.1" value="110" />
+        </div>
+      </fieldset>
+    </section>
+  </aside>
+
+  <!-- Right HUD: Audio, Presets, 6-Band EQ -->
+  <aside id="right-panel" class="hud-column">
+    <section class="panel">
+      <h3>Audio &amp; Visual</h3>
+      <div class="btn-row">
+        <button type="button" id="audio-toggle" class="primary-btn">Start Audio</button>
+        <button type="button" id="spectrum-toggle">Show Spectrum</button>
+      </div>
+      <div class="control-row">
+        <label for="volume">Volume</label>
+        <input type="range" id="volume" min="0" max="2" step="0.01" value="1" />
+        <span id="volume-val" class="val-label">1.00</span>
+      </div>
+      <div class="control-row">
+        <label for="persistence">Persist</label>
+        <input type="range" id="persistence" min="0" max="1000" step="1" value="250" />
+        <span id="persistence-val" class="val-label">250ms</span>
+      </div>
+      <div class="btn-row">
+        <button type="button" id="save-wav-btn">Save 5s Preview</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Presets</h3>
+      <div class="record-row">
+        <label class="switch-label">
+          <input type="checkbox" id="record-mode" />
+          <span>Record Mode</span>
+        </label>
+        <span id="preset-status" class="preset-status">Preset 1</span>
+      </div>
+      <div class="preset-grid">
+        <button type="button" class="preset-load-btn" data-slot="0">Ld 1</button>
+        <button type="button" class="preset-load-btn" data-slot="1">Ld 2</button>
+        <button type="button" class="preset-load-btn" data-slot="2">Ld 3</button>
+        <button type="button" class="preset-load-btn" data-slot="3">Ld 4</button>
+
+        <button type="button" class="preset-store-btn" data-slot="0" disabled>St 1</button>
+        <button type="button" class="preset-store-btn" data-slot="1" disabled>St 2</button>
+        <button type="button" class="preset-store-btn" data-slot="2" disabled>St 3</button>
+        <button type="button" class="preset-store-btn" data-slot="3" disabled>St 4</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>6-Band EQ (dB)</h3>
+      <div class="eq-grid">
+        <div class="eq-band">
+          <span class="eq-val" id="eq-val-0">0</span>
+          <input type="range" class="eq-slider" data-eq-index="0" min="-40" max="0" step="1" value="0" />
+          <span class="eq-freq">500</span>
+        </div>
+        <div class="eq-band">
+          <span class="eq-val" id="eq-val-1">0</span>
+          <input type="range" class="eq-slider" data-eq-index="1" min="-40" max="0" step="1" value="0" />
+          <span class="eq-freq">1k</span>
+        </div>
+        <div class="eq-band">
+          <span class="eq-val" id="eq-val-2">0</span>
+          <input type="range" class="eq-slider" data-eq-index="2" min="-40" max="0" step="1" value="0" />
+          <span class="eq-freq">2k</span>
+        </div>
+        <div class="eq-band">
+          <span class="eq-val" id="eq-val-3">0</span>
+          <input type="range" class="eq-slider" data-eq-index="3" min="-40" max="0" step="1" value="0" />
+          <span class="eq-freq">4k</span>
+        </div>
+        <div class="eq-band">
+          <span class="eq-val" id="eq-val-4">0</span>
+          <input type="range" class="eq-slider" data-eq-index="4" min="-40" max="0" step="1" value="0" />
+          <span class="eq-freq">8k</span>
+        </div>
+        <div class="eq-band">
+          <span class="eq-val" id="eq-val-5">0</span>
+          <input type="range" class="eq-slider" data-eq-index="5" min="-40" max="0" step="1" value="0" />
+          <span class="eq-freq">16k</span>
+        </div>
+      </div>
+    </section>
+  </aside>
+
+  <!-- Bottom Transparent Spectrum Overlay -->
+  <section id="spectrum-overlay" class="hidden">
+    <div id="spectrum-toolbar">
+      <label>
+        FFT
+        <select id="fft-size">
+          <option value="2048">2048</option>
+          <option value="4096" selected>4096</option>
+          <option value="8192">8192</option>
+        </select>
+      </label>
+      <label>
+        Smooth
+        <input type="range" id="spec-smooth" min="0" max="0.99" step="0.01" value="0.80" />
+        <span id="spec-smooth-val">0.80</span>
+      </label>
+      <label>
+        Freq Zoom
+        <input type="range" id="freq-zoom" min="500" max="22050" step="50" value="22050" />
+        <span id="freq-zoom-val">22050Hz</span>
+      </label>
+      <label>
+        Amp Zoom
+        <input type="range" id="amp-zoom" min="1" max="10" step="0.1" value="1" />
+        <span id="amp-zoom-val">1.0x</span>
+      </label>
+    </div>
+    <canvas id="spectrum-canvas"></canvas>
+  </section>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

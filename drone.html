@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tanpura / Shruti X-Y Laser Drone</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      color: #f3ead8;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      user-select: none;
+    }
+    #scope-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      z-index: 0;
+    }
+    .hud {
+      position: fixed;
+      top: 10px;
+      bottom: 10px;
+      width: 274px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow-y: auto;
+      z-index: 10;
+      pointer-events: none;
+    }
+    #hud-left { left: 10px; }
+    #hud-right { right: 10px; width: 256px; }
+    .panel {
+      background: rgba(16, 11, 8, 0.82);
+      border: 1px solid rgba(255, 184, 77, 0.32);
+      border-radius: 6px;
+      padding: 9px 10px;
+      backdrop-filter: blur(4px);
+      pointer-events: auto;
+    }
+    .panel h3 {
+      margin: 0 0 8px 0;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: #ffc86b;
+      border-bottom: 1px solid rgba(255, 200, 107, 0.18);
+      padding-bottom: 4px;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .row:last-child { margin-bottom: 0; }
+    .row label {
+      width: 74px;
+      flex-shrink: 0;
+      color: #d6c5a9;
+    }
+    input[type="range"] {
+      flex: 1;
+      min-width: 0;
+      accent-color: #ffb84d;
+      cursor: pointer;
+    }
+    select {
+      flex: 1;
+      background: #1f1712;
+      color: #f3ead8;
+      border: 1px solid #5c4630;
+      border-radius: 4px;
+      padding: 3px 5px;
+      font-family: inherit;
+      font-size: 11px;
+    }
+    .val {
+      width: 52px;
+      text-align: right;
+      color: #ffc86b;
+      flex-shrink: 0;
+    }
+    button {
+      background: #261b12;
+      color: #f3ead8;
+      border: 1px solid #6b4f33;
+      border-radius: 4px;
+      padding: 6px 8px;
+      font-family: inherit;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #38271a;
+      border-color: #ffb84d;
+    }
+    button.active {
+      background: #5c3a14;
+      border-color: #ffc86b;
+      color: #fff;
+      font-weight: bold;
+    }
+    .note-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 4px;
+      margin-top: 6px;
+    }
+    .note-btn {
+      padding: 4px 2px;
+      font-size: 11px;
+    }
+    #audio-btn {
+      width: 100%;
+      padding: 8px;
+      font-weight: bold;
+      background: #3b2610;
+      border-color: #ffb84d;
+      color: #ffe7bd;
+      margin-bottom: 6px;
+    }
+    #audio-btn.live {
+      background: #4f1717;
+      border-color: #ff5c5c;
+      color: #ffe2e2;
+    }
+    .check-row {
+      display: flex;
+      gap: 10px;
+      margin-top: 4px;
+    }
+    .check-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      color: #d6c5a9;
+    }
+    .hint {
+      font-size: 10px;
+      color: #b09c80;
+      line-height: 1.35;
+      margin-top: 5px;
+    }
+    .nav-link {
+      display: inline-block;
+      color: #ffc86b;
+      text-decoration: none;
+      font-size: 11px;
+      margin-top: 4px;
+    }
+    .nav-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <canvas id="scope-canvas"></canvas>
+
+  <!-- Left HUD: Tanpura Tuning & Jawari -->
+  <aside id="hud-left" class="hud">
+    <section class="panel">
+      <h3>Tanpura Tuning (Just Intonation)</h3>
+      <div class="row">
+        <label for="tuning">Raga / Mode</label>
+        <select id="tuning">
+          <option value="0" selected>Pa-Sa-Sa-Sa (3/2, 2, 2, 1)</option>
+          <option value="1">Ma-Sa-Sa-Sa (4/3, 2, 2, 1)</option>
+          <option value="2">Dha-Sa-Sa-Sa (5/3, 2, 2, 1)</option>
+          <option value="3">Bhairav (1, 5/4, 3/2, 2)</option>
+          <option value="4">Shruti Fifths (1, 3/2, 2, 3)</option>
+          <option value="5">Raga Yaman (1, 7/5, 2, 2)</option>
+          <option value="6">Raga Malkauns (1, 6/5, 8/5, 2)</option>
+          <option value="7">Raga Marwa (1, 4/3, 5/3, 2)</option>
+          <option value="8">Raga Darbari (1, 6/5, 9/5, 2)</option>
+          <option value="9">Harmonic 7th (1, 5/4, 3/2, 7/4)</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="tonic-hz">Sa (Tonic)</label>
+        <input type="range" id="tonic-hz" min="40" max="180" step="0.1" value="65.4" />
+        <span id="tonic-hz-val" class="val">65.4Hz</span>
+      </div>
+      <div class="row">
+        <label for="detune">Detune / Spin</label>
+        <input type="range" id="detune" min="0" max="25" step="0.1" value="4.5" />
+        <span id="detune-val" class="val">4.5c</span>
+      </div>
+      <div class="hint">
+        Pure Just-Intonation ratios create locking X-Y mandalas; tiny <b>Detune</b> makes them slowly breathe and rotate.
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Jawari &amp; Pluck Cycle</h3>
+      <div class="row">
+        <label for="jawari">Jawari Buzz</label>
+        <input type="range" id="jawari" min="0" max="1" step="0.01" value="0.45" />
+        <span id="jawari-val" class="val">0.45</span>
+      </div>
+      <div class="row">
+        <label style="width: auto; flex: 1; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+          <input type="checkbox" id="pluck-mode" checked />
+          <span style="color: #ffc86b;">Tanpura Pluck Cascade</span>
+        </label>
+      </div>
+      <div class="row">
+        <label for="cycle-hz">Cycle Rate</label>
+        <input type="range" id="cycle-hz" min="0.05" max="1.2" step="0.01" value="0.22" />
+        <span id="cycle-hz-val" class="val">0.22Hz</span>
+      </div>
+      <div class="hint">
+        <b>Jawari</b> adds curved-bridge overtone bloom (both audibly and as shimmering laser petals). Uncheck Pluck Cascade for a steady Shruti Box drone.
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Live Mode &amp; Layers</h3>
+      <div class="row">
+        <label style="width: auto; flex: 1; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+          <input type="checkbox" id="live-mode" checked />
+          <span style="color: #ffc86b;">Live Mode (Smooth Glide)</span>
+        </label>
+      </div>
+      <div class="row">
+        <label for="glide-sec">Glide Time</label>
+        <input type="range" id="glide-sec" min="0.1" max="8" step="0.1" value="2.5" />
+        <span id="glide-sec-val" class="val">2.5s</span>
+      </div>
+      <div class="row">
+        <label for="sub-om">Sub-Om</label>
+        <input type="range" id="sub-om" min="0" max="1" step="0.01" value="0.25" />
+        <span id="sub-om-val" class="val">0.25</span>
+      </div>
+      <div class="row">
+        <label for="taraf">Taraf Shim</label>
+        <input type="range" id="taraf" min="0" max="1" step="0.01" value="0.20" />
+        <span id="taraf-val" class="val">0.20</span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Raga Meend (Glide Lead)</h3>
+      <div class="row">
+        <label for="meend-mix">Meend Mix</label>
+        <input type="range" id="meend-mix" min="0" max="1" step="0.01" value="0.00" />
+        <span id="meend-mix-val" class="val">0.00</span>
+      </div>
+      <div class="row">
+        <label style="width: auto; flex: 1; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+          <input type="checkbox" id="auto-meend" />
+          <span style="color: #ffc86b;">Auto-Meend Wander</span>
+        </label>
+      </div>
+      <div class="note-grid">
+        <button type="button" class="note-btn" data-ratio="1">Sa</button>
+        <button type="button" class="note-btn" data-ratio="1.06667">re</button>
+        <button type="button" class="note-btn" data-ratio="1.125">Re</button>
+        <button type="button" class="note-btn" data-ratio="1.2">ga</button>
+        <button type="button" class="note-btn" data-ratio="1.25">Ga</button>
+        <button type="button" class="note-btn" data-ratio="1.33333">Ma</button>
+        <button type="button" class="note-btn active" data-ratio="1.5">Pa</button>
+        <button type="button" class="note-btn" data-ratio="1.6">dha</button>
+        <button type="button" class="note-btn" data-ratio="1.875">Ni</button>
+        <button type="button" class="note-btn" data-ratio="2">Sa'</button>
+      </div>
+    </section>
+  </aside>
+
+  <!-- Right HUD: Audio & Galvo Safety -->
+  <aside id="hud-right" class="hud">
+    <section class="panel">
+      <h3>DC-Coupled Output</h3>
+      <button type="button" id="audio-btn">Start Tanpura Drone</button>
+      <div class="row">
+        <label for="gain">Output Gain</label>
+        <input type="range" id="gain" min="0" max="1.5" step="0.01" value="0.85" />
+        <span id="gain-val" class="val">0.85</span>
+      </div>
+      <div class="row">
+        <label for="galvo-lpf">Galvo LPF</label>
+        <input type="range" id="galvo-lpf" min="150" max="3500" step="25" value="1200" />
+        <span id="galvo-lpf-val" class="val">1200Hz</span>
+      </div>
+      <div class="row">
+        <label for="persistence">Trail (ms)</label>
+        <input type="range" id="persistence" min="0" max="600" step="10" value="180" />
+        <span id="persistence-val" class="val">180ms</span>
+      </div>
+      <div class="check-row">
+        <label><input type="checkbox" id="invert-x" /> Inv X</label>
+        <label><input type="checkbox" id="invert-y" /> Inv Y</label>
+        <label><input type="checkbox" id="swap-xy" /> Swap</label>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Visual Geometry (Subtlety)</h3>
+      <div class="row">
+        <label for="counter-spin">Star &harr; Card</label>
+        <input type="range" id="counter-spin" min="-1" max="1" step="0.01" value="1.00" />
+        <span id="counter-spin-val" class="val">1.00</span>
+      </div>
+      <div class="row">
+        <label for="lissajous">Lissajous</label>
+        <input type="range" id="lissajous" min="0" max="1" step="0.01" value="0.00" />
+        <span id="lissajous-val" class="val">0.00</span>
+      </div>
+      <div class="row">
+        <label for="toroid">3D Toroid</label>
+        <input type="range" id="toroid" min="0" max="1" step="0.01" value="0.00" />
+        <span id="toroid-val" class="val">0.00</span>
+      </div>
+      <div class="row">
+        <label style="width: auto; flex: 1; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+          <input type="checkbox" id="auto-morph" />
+          <span style="color: #ffc86b;">Slow Auto-Morph (~28s)</span>
+        </label>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Phase Offsets</h3>
+      <div class="row">
+        <label for="phase-0">Str 1 Phase</label>
+        <input type="range" id="phase-0" min="0" max="360" step="1" value="0" />
+        <span id="phase-0-val" class="val">0&deg;</span>
+      </div>
+      <div class="row">
+        <label for="phase-1">Str 2 Phase</label>
+        <input type="range" id="phase-1" min="0" max="360" step="1" value="0" />
+        <span id="phase-1-val" class="val">0&deg;</span>
+      </div>
+      <div class="row">
+        <label for="phase-2">Str 3 Phase</label>
+        <input type="range" id="phase-2" min="0" max="360" step="1" value="0" />
+        <span id="phase-2-val" class="val">0&deg;</span>
+      </div>
+      <div class="row">
+        <label for="xy-skew">X-Y Skew</label>
+        <input type="range" id="xy-skew" min="-90" max="90" step="1" value="0" />
+        <span id="xy-skew-val" class="val">0&deg;</span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Endpoints</h3>
+      <div><a class="nav-link" href="./drawing.html">&larr; Galvo Vector Lab</a></div>
+      <div><a class="nav-link" href="./index.html">&larr; Hypotrochoid Synth</a></div>
+      <div><a class="nav-link" href="./quad-1.html">&larr; Quadrature Matrix (quad-1)</a></div>
+    </section>
+  </aside>
+
+  <script type="module">
+    const canvas = document.getElementById('scope-canvas');
+    const ctx = canvas.getContext('2d');
+
+    const state = {
+      tuningIdx: 0,
+      tonicHz: 65.4,
+      detuneCents: 4.5,
+      jawari: 0.45,
+      subOm: 0.25,
+      taraf: 0.20,
+      meendMix: 0.0,
+      meendRatio: 1.5,
+      autoMeend: false,
+      liveMode: true,
+      glideSec: 2.5,
+      counterSpin: 1.0,
+      lissajous: 0.0,
+      toroid: 0.0,
+      phaseOff0: 0,
+      phaseOff1: 0,
+      phaseOff2: 0,
+      xySkew: 0,
+      autoMorph: false,
+      pluckMode: true,
+      cycleHz: 0.22,
+      gain: 0.85,
+      galvoCutoff: 1200,
+      persistence: 180,
+      invertX: false,
+      invertY: false,
+      swapXY: false,
+    };
+
+    let audioCtx = null;
+    let workletNode = null;
+    let analyserL = null;
+    let analyserR = null;
+    let isPlaying = false;
+
+    const bufL = new Float32Array(1024);
+    const bufR = new Float32Array(1024);
+
+    function syncWorklet() {
+      if (!workletNode) return;
+      workletNode.port.postMessage({
+        tuningIdx: state.tuningIdx,
+        tonicHz: state.tonicHz,
+        detuneCents: state.detuneCents,
+        jawari: state.jawari,
+        subOm: state.subOm,
+        taraf: state.taraf,
+        meendMix: state.meendMix,
+        meendRatio: state.meendRatio,
+        autoMeend: state.autoMeend,
+        liveMode: state.liveMode,
+        glideSec: state.glideSec,
+        counterSpin: state.counterSpin,
+        lissajous: state.lissajous,
+        toroid: state.toroid,
+        phaseOff0: (state.phaseOff0 * Math.PI) / 180,
+        phaseOff1: (state.phaseOff1 * Math.PI) / 180,
+        phaseOff2: (state.phaseOff2 * Math.PI) / 180,
+        xySkew: (state.xySkew * Math.PI) / 180,
+        autoMorph: state.autoMorph,
+        pluckMode: state.pluckMode,
+        cycleHz: state.cycleHz,
+        gain: state.gain,
+        galvoCutoff: state.galvoCutoff,
+        invertX: state.invertX,
+        invertY: state.invertY,
+        swapXY: state.swapXY,
+      });
+    }
+
+    const audioBtn = document.getElementById('audio-btn');
+    audioBtn.addEventListener('click', async () => {
+      if (isPlaying) {
+        if (workletNode) workletNode.disconnect();
+        if (audioCtx) await audioCtx.close();
+        audioCtx = null;
+        workletNode = null;
+        analyserL = null;
+        analyserR = null;
+        isPlaying = false;
+        audioBtn.textContent = 'Start Tanpura Drone';
+        audioBtn.classList.remove('live');
+      } else {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioCtx();
+          if (audioCtx.state === 'suspended') await audioCtx.resume();
+          await audioCtx.audioWorklet.addModule(new URL('./src/audio/tanpura.worklet.js', import.meta.url));
+          workletNode = new AudioWorkletNode(audioCtx, 'tanpura-drone-processor', {
+            numberOfInputs: 0,
+            numberOfOutputs: 1,
+            outputChannelCount: [2],
+          });
+
+          // Split L/R into two AnalyserNodes so the canvas renders the exact live X-Y output
+          const splitter = audioCtx.createChannelSplitter(2);
+          analyserL = audioCtx.createAnalyser();
+          analyserR = audioCtx.createAnalyser();
+          analyserL.fftSize = 1024;
+          analyserR.fftSize = 1024;
+
+          workletNode.connect(audioCtx.destination);
+          workletNode.connect(splitter);
+          splitter.connect(analyserL, 0);
+          splitter.connect(analyserR, 1);
+
+          isPlaying = true;
+          audioBtn.textContent = 'Stop Tanpura Drone';
+          audioBtn.classList.add('live');
+          syncWorklet();
+        } catch (err) {
+          console.error('Failed to start Tanpura AudioWorklet:', err);
+        }
+      }
+    });
+
+    function bindRange(id, key, fmt) {
+      const input = document.getElementById(id);
+      const label = document.getElementById(`${id}-val`);
+      const update = () => {
+        state[key] = Number(input.value);
+        if (label) label.textContent = fmt(state[key]);
+        syncWorklet();
+      };
+      input.addEventListener('input', update);
+      update();
+    }
+
+    document.getElementById('tuning').addEventListener('change', (e) => {
+      state.tuningIdx = Number(e.target.value);
+      syncWorklet();
+    });
+    document.getElementById('pluck-mode').addEventListener('change', (e) => {
+      state.pluckMode = e.target.checked;
+      syncWorklet();
+    });
+    document.getElementById('live-mode').addEventListener('change', (e) => {
+      state.liveMode = e.target.checked;
+      syncWorklet();
+    });
+    document.getElementById('auto-meend').addEventListener('change', (e) => {
+      state.autoMeend = e.target.checked;
+      syncWorklet();
+    });
+    document.getElementById('auto-morph').addEventListener('change', (e) => {
+      state.autoMorph = e.target.checked;
+      syncWorklet();
+    });
+    const noteBtns = document.querySelectorAll('.note-btn');
+    noteBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.meendRatio = Number(btn.dataset.ratio);
+        state.autoMeend = false;
+        document.getElementById('auto-meend').checked = false;
+        noteBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        if (state.meendMix < 0.05) {
+          state.meendMix = 0.45;
+          document.getElementById('meend-mix').value = '0.45';
+          document.getElementById('meend-mix-val').textContent = '0.45';
+        }
+        syncWorklet();
+      });
+    });
+    document.getElementById('invert-x').addEventListener('change', (e) => {
+      state.invertX = e.target.checked;
+      syncWorklet();
+    });
+    document.getElementById('invert-y').addEventListener('change', (e) => {
+      state.invertY = e.target.checked;
+      syncWorklet();
+    });
+    document.getElementById('swap-xy').addEventListener('change', (e) => {
+      state.swapXY = e.target.checked;
+      syncWorklet();
+    });
+
+    bindRange('tonic-hz', 'tonicHz', (v) => `${v.toFixed(1)}Hz`);
+    bindRange('detune', 'detuneCents', (v) => `${v.toFixed(1)}c`);
+    bindRange('jawari', 'jawari', (v) => v.toFixed(2));
+    bindRange('glide-sec', 'glideSec', (v) => `${v.toFixed(1)}s`);
+    bindRange('sub-om', 'subOm', (v) => v.toFixed(2));
+    bindRange('taraf', 'taraf', (v) => v.toFixed(2));
+    bindRange('meend-mix', 'meendMix', (v) => v.toFixed(2));
+    bindRange('counter-spin', 'counterSpin', (v) => v.toFixed(2));
+    bindRange('lissajous', 'lissajous', (v) => v.toFixed(2));
+    bindRange('toroid', 'toroid', (v) => v.toFixed(2));
+    bindRange('phase-0', 'phaseOff0', (v) => `${v}°`);
+    bindRange('phase-1', 'phaseOff1', (v) => `${v}°`);
+    bindRange('phase-2', 'phaseOff2', (v) => `${v}°`);
+    bindRange('xy-skew', 'xySkew', (v) => `${v}°`);
+    bindRange('cycle-hz', 'cycleHz', (v) => `${v.toFixed(2)}Hz`);
+    bindRange('gain', 'gain', (v) => v.toFixed(2));
+    bindRange('galvo-lpf', 'galvoCutoff', (v) => `${v}Hz`);
+    bindRange('persistence', 'persistence', (v) => `${v}ms`);
+
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    let lastTime = 0;
+    function frame(now) {
+      if (!lastTime) lastTime = now;
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      const alpha = state.persistence > 0 ? Math.min(1, dt / (state.persistence / 1000)) : 1;
+      ctx.fillStyle = `rgba(0, 0, 0, ${alpha})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      const cx = canvas.width * 0.5;
+      const cy = canvas.height * 0.5;
+      const radius = Math.min(canvas.width, canvas.height) * 0.42;
+
+      if (isPlaying && analyserL && analyserR) {
+        analyserL.getFloatTimeDomainData(bufL);
+        analyserR.getFloatTimeDomainData(bufR);
+
+        ctx.strokeStyle = '#ffb84d';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        for (let i = 0; i < bufL.length; i++) {
+          const px = cx + bufL[i] * radius;
+          const py = cy + bufR[i] * radius;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = 'rgba(255, 200, 107, 0.5)';
+        ctx.font = '13px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('Click "Start Tanpura Drone" to ignite the live X-Y laser mandala', cx, cy);
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

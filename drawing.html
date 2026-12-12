@@ -1,0 +1,1327 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Galvo X-Y Vector &amp; Laser Drawing Lab</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #000;
+      color: #e4f2ea;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      font-size: 12px;
+      user-select: none;
+    }
+    #galvo-canvas {
+      position: fixed;
+      inset: 0;
+      width: 100vw;
+      height: 100vh;
+      display: block;
+      cursor: crosshair;
+      z-index: 0;
+    }
+    .hud {
+      position: fixed;
+      top: 10px;
+      bottom: 10px;
+      width: 274px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      overflow-y: auto;
+      z-index: 10;
+      pointer-events: none;
+    }
+    #hud-left { left: 10px; }
+    #hud-right { right: 10px; width: 260px; }
+    .panel {
+      background: rgba(8, 12, 10, 0.8);
+      border: 1px solid rgba(56, 255, 122, 0.28);
+      border-radius: 6px;
+      padding: 9px 10px;
+      backdrop-filter: blur(4px);
+      pointer-events: auto;
+    }
+    .panel h3 {
+      margin: 0 0 8px 0;
+      font-size: 11px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #7dffaa;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+      padding-bottom: 4px;
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 6px;
+    }
+    .row:last-child { margin-bottom: 0; }
+    .row label {
+      width: 72px;
+      flex-shrink: 0;
+      color: #b4c9bc;
+    }
+    input[type="range"] {
+      flex: 1;
+      min-width: 0;
+      accent-color: #38ff7a;
+      cursor: pointer;
+    }
+    select {
+      flex: 1;
+      background: #131c17;
+      color: #e4f2ea;
+      border: 1px solid #354c3f;
+      border-radius: 4px;
+      padding: 3px 5px;
+      font-family: inherit;
+      font-size: 11px;
+    }
+    .val {
+      width: 46px;
+      text-align: right;
+      color: #7dffaa;
+      flex-shrink: 0;
+    }
+    .btn-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 5px;
+      margin-bottom: 6px;
+    }
+    button {
+      background: #14221a;
+      color: #e4f2ea;
+      border: 1px solid #355242;
+      border-radius: 4px;
+      padding: 5px 8px;
+      font-family: inherit;
+      font-size: 11px;
+      cursor: pointer;
+    }
+    button:hover {
+      background: #1f3529;
+      border-color: #38ff7a;
+    }
+    button.active {
+      background: #164729;
+      border-color: #38ff7a;
+      color: #fff;
+      font-weight: bold;
+    }
+    #audio-btn {
+      width: 100%;
+      padding: 7px;
+      font-weight: bold;
+      background: #143f24;
+      border-color: #38ff7a;
+      margin-bottom: 6px;
+    }
+    #audio-btn.live {
+      background: #4f1717;
+      border-color: #ff5c5c;
+      color: #ffe2e2;
+    }
+    .hint {
+      font-size: 10px;
+      color: #8ca396;
+      line-height: 1.35;
+      margin-top: 4px;
+    }
+    .check-row {
+      display: flex;
+      gap: 12px;
+      margin-top: 4px;
+    }
+    .check-row label {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+      color: #b4c9bc;
+    }
+    .nav-link {
+      display: inline-block;
+      color: #7dffaa;
+      text-decoration: none;
+      font-size: 11px;
+      margin-top: 4px;
+    }
+    .nav-link:hover { text-decoration: underline; }
+  </style>
+</head>
+<body>
+  <canvas id="galvo-canvas"></canvas>
+
+  <!-- Left HUD: Modes & Shape Controls -->
+  <aside id="hud-left" class="hud">
+    <section class="panel">
+      <h3>Vector Mode</h3>
+      <div class="btn-grid">
+        <button type="button" class="mode-btn active" data-mode="torus">3D Torus Knot</button>
+        <button type="button" class="mode-btn" data-mode="cube">3D Hypercube</button>
+        <button type="button" class="mode-btn" data-mode="octahedron">3D Octahedron</button>
+        <button type="button" class="mode-btn" data-mode="tetra">3D Tetrahedron</button>
+        <button type="button" class="mode-btn" data-mode="bipyramid">3D Gem / Prism</button>
+        <button type="button" class="mode-btn" data-mode="septopert">3D Septopert</button>
+        <button type="button" class="mode-btn" data-mode="maurer">Sacred Lotus</button>
+        <button type="button" class="mode-btn" data-mode="vortex">Laser Vortex</button>
+        <button type="button" class="mode-btn" data-mode="harmonograph">Harmonograph</button>
+        <button type="button" class="mode-btn" data-mode="draw">Freehand Mandala</button>
+      </div>
+      <div class="hint" id="mode-hint">
+        Continuous closed 3D torus knot — zero jumps, pure galvo silk.
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Oscilloscope Music</h3>
+      <div class="btn-grid" style="margin-bottom: 0;">
+        <button type="button" class="mode-btn" data-mode="dna">3D DNA Helix</button>
+        <button type="button" class="mode-btn" data-mode="saturn">Saturn &amp; Rings</button>
+        <button type="button" class="mode-btn" data-mode="tunnel">Infinity Tunnel</button>
+        <button type="button" class="mode-btn" data-mode="mobius">3D M&ouml;bius Strip</button>
+        <button type="button" class="mode-btn" data-mode="lorenz">Strange Attractor</button>
+        <button type="button" class="mode-btn" data-mode="galaxy">Spiral Galaxy</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Vector Drawings</h3>
+      <div class="btn-grid" style="margin-bottom: 0;">
+        <button type="button" class="mode-btn" data-mode="ufo">UFO / Saucer</button>
+        <button type="button" class="mode-btn" data-mode="mushroom">Mushroom</button>
+        <button type="button" class="mode-btn" data-mode="smiley">Acid Smiley</button>
+        <button type="button" class="mode-btn" data-mode="rocket">Rocket Ship</button>
+        <button type="button" class="mode-btn" data-mode="cat">Laser Cat</button>
+        <button type="button" class="mode-btn" data-mode="ecg">ECG Pulse</button>
+      </div>
+    </section>
+
+    <section class="panel" id="shape-panel">
+      <h3>Shape / Morph</h3>
+      <div class="row">
+        <label for="param-a">Param A</label>
+        <input type="range" id="param-a" min="1" max="12" step="1" value="3" />
+        <span id="param-a-val" class="val">3</span>
+      </div>
+      <div class="row">
+        <label for="param-b">Param B</label>
+        <input type="range" id="param-b" min="1" max="15" step="1" value="5" />
+        <span id="param-b-val" class="val">5</span>
+      </div>
+      <div class="row">
+        <label for="morph-speed">3D / Morph</label>
+        <input type="range" id="morph-speed" min="0" max="2" step="0.02" value="0.55" />
+        <span id="morph-speed-val" class="val">0.55</span>
+      </div>
+      <div class="row">
+        <label for="symmetry">Symmetry</label>
+        <input type="range" id="symmetry" min="1" max="12" step="1" value="6" />
+        <span id="symmetry-val" class="val">6x</span>
+      </div>
+      <div class="btn-grid" style="margin-top: 6px; margin-bottom: 0;">
+        <button type="button" id="clear-draw">Clear Canvas</button>
+        <button type="button" id="undo-draw">Undo Stroke</button>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Trippy Modulators</h3>
+      <div class="row">
+        <label for="spin-speed">Auto-Spin</label>
+        <input type="range" id="spin-speed" min="-4" max="4" step="0.05" value="0.35" />
+        <span id="spin-speed-val" class="val">0.35</span>
+      </div>
+      <div class="row">
+        <label for="breath-depth">Breath</label>
+        <input type="range" id="breath-depth" min="0" max="0.45" step="0.01" value="0.12" />
+        <span id="breath-depth-val" class="val">0.12</span>
+      </div>
+      <div class="row">
+        <label for="shimmer-amt">Shimmer</label>
+        <input type="range" id="shimmer-amt" min="0" max="0.25" step="0.005" value="0.0" />
+        <span id="shimmer-amt-val" class="val">0.00</span>
+      </div>
+      <div class="row">
+        <label for="shimmer-freq">Ripple Hz</label>
+        <input type="range" id="shimmer-freq" min="2" max="48" step="1" value="12" />
+        <span id="shimmer-freq-val" class="val">12</span>
+      </div>
+    </section>
+  </aside>
+
+  <!-- Right HUD: Galvo Safety & Output -->
+  <aside id="hud-right" class="hud">
+    <section class="panel">
+      <h3>DC-Coupled Galvo Output</h3>
+      <button type="button" id="audio-btn">Start Galvo Audio</button>
+      <div class="row">
+        <label for="gain">Output Gain</label>
+        <input type="range" id="gain" min="0" max="1" step="0.01" value="0.80" />
+        <span id="gain-val" class="val">0.80</span>
+      </div>
+      <div class="row">
+        <label for="scan-hz">Scan Rate</label>
+        <input type="range" id="scan-hz" min="15" max="120" step="1" value="45" />
+        <span id="scan-hz-val" class="val">45Hz</span>
+      </div>
+      <div class="row" style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(255,255,255,0.12);">
+        <label style="width: auto; flex: 1; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+          <input type="checkbox" id="slow-mode" />
+          <span style="color: #7dffaa;">Low-Freq Slow Draw</span>
+        </label>
+      </div>
+      <div class="row">
+        <label for="slow-hz">Slow Rate</label>
+        <input type="range" id="slow-hz" min="0.05" max="5" step="0.05" value="0.40" />
+        <span id="slow-hz-val" class="val">0.40Hz</span>
+      </div>
+      <div class="btn-grid" style="grid-template-columns: repeat(4, 1fr); margin-bottom: 6px;">
+        <button type="button" class="slow-preset-btn" data-hz="0.1">0.1</button>
+        <button type="button" class="slow-preset-btn" data-hz="0.5">0.5</button>
+        <button type="button" class="slow-preset-btn" data-hz="1.0">1.0</button>
+        <button type="button" class="slow-preset-btn" data-hz="2.5">2.5</button>
+      </div>
+      <div class="row">
+        <label for="slew-limit">Slew Limit</label>
+        <input type="range" id="slew-limit" min="0.0005" max="0.03" step="0.0005" value="0.015" />
+        <span id="slew-limit-val" class="val">0.0150</span>
+      </div>
+      <div class="row">
+        <label for="galvo-lpf">Galvo LPF</label>
+        <input type="range" id="galvo-lpf" min="100" max="3000" step="25" value="600" />
+        <span id="galvo-lpf-val" class="val">600Hz</span>
+      </div>
+      <div class="row">
+        <label for="corner-dwell">Corner Dwell</label>
+        <input type="range" id="corner-dwell" min="0" max="12" step="1" value="0" />
+        <span id="corner-dwell-val" class="val">0</span>
+      </div>
+      <div class="row">
+        <label for="persistence">Trail (ms)</label>
+        <input type="range" id="persistence" min="0" max="800" step="10" value="140" />
+        <span id="persistence-val" class="val">140ms</span>
+      </div>
+      <div class="check-row">
+        <label><input type="checkbox" id="invert-x" /> Invert X</label>
+        <label><input type="checkbox" id="invert-y" /> Invert Y</label>
+        <label><input type="checkbox" id="swap-xy" /> Swap X/Y</label>
+      </div>
+      <div class="row" style="margin-top: 6px;">
+        <button type="button" class="mode-btn" data-mode="calibrate" style="width: 100%;">Calibration Pattern</button>
+      </div>
+      <div class="hint">
+        Lower <b>Slew Limit</b> softens sharp jumps to protect physical galvos and reduce ringing.
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Endpoints</h3>
+      <div><a class="nav-link" href="./drone.html">&rarr; Tanpura / Shruti Drone</a></div>
+      <div><a class="nav-link" href="./index.html">&larr; Hypotrochoid Synth</a></div>
+      <div><a class="nav-link" href="./quad-1.html">&larr; Quadrature Matrix (quad-1)</a></div>
+    </section>
+  </aside>
+
+  <script type="module">
+    const canvas = document.getElementById('galvo-canvas');
+    const ctx = canvas.getContext('2d');
+
+    const state = {
+      mode: 'torus',
+      paramA: 3,
+      paramB: 5,
+      morphSpeed: 0.55,
+      symmetry: 6,
+      spinSpeed: 0.35,
+      breathDepth: 0.12,
+      shimmerAmt: 0.0,
+      shimmerFreq: 12,
+      gain: 0.8,
+      scanHz: 45,
+      slowMode: false,
+      slowHz: 0.4,
+      slewLimit: 0.015,
+      galvoCutoff: 600,
+      cornerDwell: 0,
+      persistence: 140,
+      invertX: false,
+      invertY: false,
+      swapXY: false,
+    };
+
+    const MODE_HINTS = {
+      torus: 'Continuous closed 3D torus knot — zero jumps, pure galvo silk.',
+      cube: '3D rotating wireframe cube traced along a continuous Euler-like path.',
+      octahedron: '3D Octahedron — true Eulerian circuit visiting all 12 edges once!',
+      tetra: '3D Tetrahedron — crisp 4-vertex pyramid tumbling in 3D.',
+      bipyramid: '3D Crystal Bipyramid — tweak Param A for 3–12 facets.',
+      septopert: 'Tom Murphy VII\'s 2026 Septopert — 7-vertex, 15-edge convex nopert polyhedron.',
+      maurer: 'Smooth galvo-friendly Sacred Lotus — low HF, zero diameter jumps.',
+      vortex: 'Psychedelic laser tunnel spiral that breathes and twists.',
+      harmonograph: 'Phase-drifting dual-pendulum harmonograph orbit.',
+      draw: 'Click & drag anywhere on the canvas to draw a live symmetric laser mandala!',
+      ufo: 'Hovering flying saucer with pulsing tractor beam.',
+      mushroom: 'Swaying psychedelic toadstool — single continuous line.',
+      smiley: 'Classic acid-house smiley face with gentle wobble.',
+      rocket: 'Blasting rocket ship with flickering exhaust flame.',
+      cat: 'Etch-a-Sketch style continuous-line laser cat.',
+      ecg: 'Animated scrolling P-QRS-T heartbeat waveform.',
+      dna: 'Rotating 3D double helix — classic oscilloscope music strand.',
+      saturn: '3D tilted planet spiraling seamlessly out into concentric rings.',
+      tunnel: 'Flying endlessly through zooming nested perspective frames.',
+      mobius: 'Twisted 3D Möbius ribbon tumbling in perspective.',
+      lorenz: 'Smooth chaotic Lorenz butterfly attractor tumbling in 3D.',
+      galaxy: 'Tilted 3D spiral galaxy with pulsing core and sweeping arms.',
+      calibrate: 'Full ILDA Diagnostic Pattern: outer/inner squares (pincushion), 45° X (phase skew), retraced + crosshair (hysteresis), circle (aspect), & TOP-RIGHT arrow (polarity).',
+    };
+
+    // Freehand strokes: array of arrays of { x, y } in [-1, 1]
+    let strokes = [];
+    let activeStroke = null;
+
+    // Active path buffers (Float32Array)
+    let pathX = new Float32Array(512);
+    let pathY = new Float32Array(512);
+
+    // AudioWorklet state
+    let audioCtx = null;
+    let workletNode = null;
+    let isAudioPlaying = false;
+
+    // Preview scanner state (mirrors worklet slew-limited output on screen)
+    let previewX = 0;
+    let previewY = 0;
+    let slowScanPhase = 0;
+    let spinAngle = 0;
+    let breathPhase = 0;
+    let morphTime = 0;
+    let lastTime = 0;
+
+    // --- Procedural Vector Path Generators ---
+    function generateTorusKnot(p, q, t) {
+      const N = 420;
+      const xs = new Float32Array(N);
+      const ys = new Float32Array(N);
+      const rotX = t * 0.7;
+      const rotY = t * 0.45;
+      const cX = Math.cos(rotX), sX = Math.sin(rotX);
+      const cY = Math.cos(rotY), sY = Math.sin(rotY);
+
+      for (let i = 0; i < N; i++) {
+        const u = (i / N) * Math.PI * 2;
+        const r = Math.cos(q * u) + 2.2;
+        const x3 = r * Math.cos(p * u);
+        const y3 = r * Math.sin(p * u);
+        const z3 = -Math.sin(q * u) * 1.3;
+
+        // Rotate 3D
+        const y1 = y3 * cX - z3 * sX;
+        const z1 = y3 * sX + z3 * cX;
+        const x2 = x3 * cY + z1 * sY;
+        const z2 = -x3 * sY + z1 * cY;
+
+        const persp = 1 / (4.5 - z2 * 0.45);
+        xs[i] = x2 * persp * 1.1;
+        ys[i] = y1 * persp * 1.1;
+      }
+      return { x: xs, y: ys };
+    }
+
+    function project3DPolyline(verts, order, t, scaleFactor, segPts = 20) {
+      const total = order.length * segPts;
+      const xs = new Float32Array(total);
+      const ys = new Float32Array(total);
+      const rx = t * 0.65;
+      const ry = t * 0.9;
+      const cX = Math.cos(rx), sX = Math.sin(rx);
+      const cY = Math.cos(ry), sY = Math.sin(ry);
+
+      let k = 0;
+      for (let e = 0; e < order.length; e++) {
+        const a = verts[order[e]];
+        const b = verts[order[(e + 1) % order.length]];
+        for (let j = 0; j < segPts; j++) {
+          // Smooth cosine ease for crisp, low-ringing galvo corners
+          const lin = j / segPts;
+          const u = 0.5 - 0.5 * Math.cos(lin * Math.PI);
+          const x3 = (a[0] + (b[0] - a[0]) * u) * scaleFactor;
+          const y3 = (a[1] + (b[1] - a[1]) * u) * scaleFactor;
+          const z3 = (a[2] + (b[2] - a[2]) * u) * scaleFactor;
+
+          const y1 = y3 * cX - z3 * sX;
+          const z1 = y3 * sX + z3 * cX;
+          const x2 = x3 * cY + z1 * sY;
+          const z2 = -x3 * sY + z1 * cY;
+
+          const persp = 2.4 / (3.3 - z2);
+          xs[k] = x2 * persp;
+          ys[k] = y1 * persp;
+          k++;
+        }
+      }
+      return { x: xs, y: ys };
+    }
+
+    function generate3DCube(t, innerScale) {
+      const verts = [
+        [-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1],
+        [-1, -1,  1], [1, -1,  1], [1, 1,  1], [-1, 1,  1],
+      ];
+      const order = [0, 1, 2, 3, 0, 4, 5, 1, 5, 6, 2, 6, 7, 3, 7, 4];
+      return project3DPolyline(verts, order, t, 0.55 + (innerScale / 12) * 0.3, 20);
+    }
+
+    function generate3DOctahedron(t, scaleParam) {
+      // 0:+X, 1:-X, 2:+Y, 3:-Y, 4:+Z, 5:-Z — true Eulerian circuit (12 edges)
+      const verts = [
+        [1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1],
+      ];
+      const order = [0, 2, 4, 0, 3, 4, 1, 2, 5, 0, 5, 3, 1, 5, 2, 1];
+      return project3DPolyline(verts, order, t, 0.72 + (scaleParam / 12) * 0.25, 24);
+    }
+
+    function generate3DTetrahedron(t, scaleParam) {
+      const verts = [
+        [1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1],
+      ];
+      const order = [0, 1, 2, 0, 3, 1, 3, 2];
+      return project3DPolyline(verts, order, t, 0.58 + (scaleParam / 12) * 0.25, 30);
+    }
+
+    function generate3DBipyramid(sidesParam, heightParam, t) {
+      const n = Math.max(3, Math.min(12, sidesParam));
+      const h = 0.65 + (heightParam / 15) * 0.75;
+      // Vertices: 0 = top apex, 1 = bottom apex, 2..n+1 = equatorial ring
+      const verts = [[0, h, 0], [0, -h, 0]];
+      for (let i = 0; i < n; i++) {
+        const a = (i / n) * Math.PI * 2;
+        verts.push([Math.cos(a), 0, Math.sin(a)]);
+      }
+      const order = [];
+      // Trace equator + alternating apex triangles continuously
+      for (let i = 0; i < n; i++) {
+        const cur = 2 + i;
+        const next = 2 + ((i + 1) % n);
+        order.push(cur, 0, next, 1);
+      }
+      return project3DPolyline(verts, order, t, 0.75, Math.max(10, Math.floor(320 / order.length)));
+    }
+
+    function generateSeptopert(scaleParam, _b, t) {
+      // Canonical Septopert (Tom Murphy VII, 2026): 7 vertices, 15 edges, C3v symmetry
+      const raw = [
+        [-7,  7,  7], // 0
+        [ 7, -7,  7], // 1
+        [ 7,  7, -7], // 2
+        [ 3, -4, -4], // 3
+        [-4,  3, -4], // 4
+        [-4, -4,  3], // 5
+        [ 7,  7,  7], // 6 (apex)
+      ];
+      // Center around centroid (9/7, 9/7, 9/7) and normalize
+      const c = 9 / 7;
+      const norm = 12.5;
+      const verts = raw.map(([x, y, z]) => [(x - c) / norm, (y - c) / norm, (z - c) / norm]);
+      // Continuous closed walk covering all 15 convex-hull edges
+      const order = [6, 0, 1, 6, 2, 0, 5, 1, 2, 3, 1, 5, 3, 4, 5, 0, 4, 2];
+      return project3DPolyline(verts, order, t, 0.78 + (scaleParam / 12) * 0.28, 20);
+    }
+
+    function generateMaurerRose(n, dStep, t) {
+      // Smooth continuous polar lotus/rose (low HF, no full-diameter chord jumps)
+      const N = 360;
+      const xs = new Float32Array(N);
+      const ys = new Float32Array(N);
+      const petals = Math.max(2, n);
+      const subHarmonic = Math.max(1, dStep);
+      const phase = t * 0.8;
+      for (let i = 0; i < N; i++) {
+        const u = (i / N) * Math.PI * 2;
+        const r = 0.52 + 0.28 * Math.cos(petals * u + phase) + 0.10 * Math.sin(subHarmonic * u - phase * 0.7);
+        xs[i] = r * Math.cos(u);
+        ys[i] = r * Math.sin(u);
+      }
+      return { x: xs, y: ys };
+    }
+
+    function generateVortex(arms, twist, t) {
+      const N = 420;
+      const xs = new Float32Array(N);
+      const ys = new Float32Array(N);
+      for (let i = 0; i < N; i++) {
+        // Out-and-back triangle parameter so path is smoothly closed (zero jump!)
+        const u = i < N / 2 ? i / (N / 2) : (N - i) / (N / 2);
+        const angle = u * Math.PI * 2 * twist + t * 1.2;
+        const wobble = 1 + 0.18 * Math.sin(angle * arms - t * 2.5);
+        const r = (0.12 + 0.72 * u) * wobble;
+        xs[i] = r * Math.cos(angle);
+        ys[i] = r * Math.sin(angle);
+      }
+      return { x: xs, y: ys };
+    }
+
+    function generateHarmonograph(f1, f2, t) {
+      const N = 480;
+      const xs = new Float32Array(N);
+      const ys = new Float32Array(N);
+      const p1 = t * 0.7;
+      const p2 = t * 0.43;
+      for (let i = 0; i < N; i++) {
+        const u = (i / N) * Math.PI * 2;
+        xs[i] = 0.45 * Math.sin(f1 * u + p1) + 0.4 * Math.cos(f2 * u - p2);
+        ys[i] = 0.45 * Math.cos(f1 * u - p2) + 0.4 * Math.sin((f2 + 1) * u + p1);
+      }
+      return { x: xs, y: ys };
+    }
+
+    // --- Oscilloscope Music Scenes (3D Continuous Parametric) ---
+    function project3DPoints(pts3D, rx, ry, dist = 3.2, scale = 1.0) {
+      const n = pts3D.length;
+      const xs = new Float32Array(n);
+      const ys = new Float32Array(n);
+      const cX = Math.cos(rx), sX = Math.sin(rx);
+      const cY = Math.cos(ry), sY = Math.sin(ry);
+      for (let i = 0; i < n; i++) {
+        const x3 = pts3D[i][0] * scale;
+        const y3 = pts3D[i][1] * scale;
+        const z3 = pts3D[i][2] * scale;
+        const y1 = y3 * cX - z3 * sX;
+        const z1 = y3 * sX + z3 * cX;
+        const x2 = x3 * cY + z1 * sY;
+        const z2 = -x3 * sY + z1 * cY;
+        const persp = (dist - 0.8) / Math.max(0.6, dist - z2);
+        xs[i] = x2 * persp;
+        ys[i] = y1 * persp;
+      }
+      return { x: xs, y: ys };
+    }
+
+    function generateDNA(turnsParam, _b, t) {
+      const N = 420;
+      const turns = 1.5 + (turnsParam / 12) * 2.5;
+      const pts = [];
+      for (let i = 0; i < N; i++) {
+        // First half: strand A going up; second half: strand B coming down (180 deg offset)
+        const isA = i < N / 2;
+        const u = isA ? i / (N / 2) : (N - i) / (N / 2);
+        const y = (u * 2 - 1) * 0.92;
+        const phase = u * turns * Math.PI * 2 + t * 1.4 + (isA ? 0 : Math.PI);
+        const r = 0.34 + 0.05 * Math.sin(u * Math.PI * 6 - t * 3);
+        pts.push([Math.cos(phase) * r, y, Math.sin(phase) * r]);
+      }
+      return project3DPoints(pts, 0.25 * Math.sin(t * 0.5), t * 0.35, 3.2, 0.95);
+    }
+
+    function generateSaturn(ringParam, _b, t) {
+      const N = 440;
+      const pts = [];
+      const half = N / 2;
+      // First half: spherical latitude spiral from south pole to north pole and back to equator
+      for (let i = 0; i < half; i++) {
+        const u = i / half;
+        const lat = (u * 2 - 1) * (Math.PI * 0.48);
+        const lon = u * Math.PI * 2 * 5 + t * 0.8;
+        const r = 0.42 * Math.cos(lat);
+        pts.push([r * Math.cos(lon), 0.42 * Math.sin(lat), r * Math.sin(lon)]);
+      }
+      // Second half: smooth spiral out into tilted concentric rings and back
+      const ringLoops = 2 + (ringParam % 4);
+      for (let i = 0; i < half; i++) {
+        const u = i / half;
+        const tri = u < 0.5 ? u * 2 : (1 - u) * 2;
+        const r = 0.58 + tri * 0.38;
+        const a = u * Math.PI * 2 * ringLoops - t * 0.6;
+        pts.push([r * Math.cos(a), 0, r * Math.sin(a)]);
+      }
+      return project3DPoints(pts, 0.52 + 0.18 * Math.sin(t * 0.6), t * 0.4, 3.3, 0.95);
+    }
+
+    function generateTunnel(sidesParam, _b, t) {
+      const sides = Math.max(3, Math.min(8, sidesParam + 1));
+      const frames = 5;
+      const pts = [];
+      const zoom = (t * 0.65) % 1;
+      for (let f = 0; f < frames; f++) {
+        const depth = (f + (1 - zoom)) / frames; // 0..1
+        const r = 0.14 + Math.pow(depth, 1.55) * 0.78;
+        const twist = depth * 0.8 + t * 0.3;
+        for (let s = 0; s <= sides; s++) {
+          const a = (s / sides) * Math.PI * 2 + twist;
+          pts.push([Math.cos(a) * r, Math.sin(a) * r]);
+        }
+      }
+      // Return smoothly inward along a spiral spine so there's zero flyback jump
+      for (let i = 0; i < 16; i++) {
+        const u = 1 - i / 15;
+        const r = 0.14 + Math.pow(u, 1.55) * 0.78;
+        const a = u * 0.8 + t * 0.3;
+        pts.push([Math.cos(a) * r, Math.sin(a) * r]);
+      }
+      return resample2D(pts, 420);
+    }
+
+    function generateMobius(twistParam, _b, t) {
+      const N = 420;
+      const pts = [];
+      const twists = Math.max(1, Math.min(5, twistParam));
+      for (let i = 0; i < N; i++) {
+        // 2 full laps (4*PI) closes the boundary of a Möbius strip continuously
+        const u = (i / N) * Math.PI * 4;
+        const v = 0.32 * Math.cos(u * 2.5 + t * 1.2);
+        const halfU = (u * twists) / 2;
+        const R = 0.62 + v * Math.cos(halfU);
+        const x = R * Math.cos(u);
+        const y = R * Math.sin(u);
+        const z = v * Math.sin(halfU);
+        pts.push([x, y, z]);
+      }
+      return project3DPoints(pts, 0.7 + t * 0.55, t * 0.75, 3.0, 0.95);
+    }
+
+    // Precompute a smooth closed-ish Lorenz strange attractor orbit once
+    const LORENZ_ORBIT = (() => {
+      const pts = [];
+      let x = 0.1, y = 0, z = 0;
+      const sigma = 10, rho = 28, beta = 8 / 3, dt = 0.008;
+      for (let i = 0; i < 1200; i++) {
+        const dx = sigma * (y - x);
+        const dy = x * (rho - z) - y;
+        const dz = x * y - beta * z;
+        x += dx * dt; y += dy * dt; z += dz * dt;
+        if (i >= 600) pts.push([x / 22, (z - 25) / 22, y / 22]);
+      }
+      return pts;
+    })();
+
+    function generateLorenz(_a, _b, t) {
+      // Trace a sliding window of 360 points along the butterfly attractor
+      const len = LORENZ_ORBIT.length;
+      const offset = Math.floor((t * 35) % len);
+      const pts = [];
+      for (let i = 0; i < 360; i++) {
+        pts.push(LORENZ_ORBIT[(offset + i) % len]);
+      }
+      return project3DPoints(pts, 0.35 + Math.sin(t * 0.4) * 0.3, t * 0.55, 3.2, 0.95);
+    }
+
+    function generateGalaxy(armsParam, _b, t) {
+      const N = 420;
+      const arms = Math.max(2, Math.min(6, armsParam));
+      const pts = [];
+      for (let i = 0; i < N; i++) {
+        const armIdx = Math.floor((i / N) * arms);
+        const localU = ((i / N) * arms) % 1;
+        // Out-and-back along each spiral arm so every transition passes smoothly through the core
+        const r = localU < 0.5 ? localU * 2 : (1 - localU) * 2;
+        const baseAngle = (armIdx / arms) * Math.PI * 2;
+        const theta = baseAngle + r * 2.8 + t * 0.7;
+        const radius = r * 0.85;
+        const z = 0.08 * Math.sin(r * Math.PI * 3 - t * 2);
+        pts.push([radius * Math.cos(theta), z, radius * Math.sin(theta)]);
+      }
+      return project3DPoints(pts, 0.78 + 0.15 * Math.sin(t * 0.5), t * 0.35, 3.2, 1.0);
+    }
+
+    // --- Continuous-Line Vector Drawings ---
+    function resample2D(pts, totalPts = 360) {
+      // Arc-length parameterized resampling so galvo speed stays uniform
+      const n = pts.length;
+      const cum = new Float32Array(n + 1);
+      let totalLen = 0;
+      for (let i = 0; i < n; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % n];
+        totalLen += Math.hypot(b[0] - a[0], b[1] - a[1]);
+        cum[i + 1] = totalLen;
+      }
+      const xs = new Float32Array(totalPts);
+      const ys = new Float32Array(totalPts);
+      if (totalLen < 1e-6) return { x: xs, y: ys };
+
+      let seg = 0;
+      for (let i = 0; i < totalPts; i++) {
+        const target = (i / totalPts) * totalLen;
+        while (seg < n - 1 && cum[seg + 1] < target) seg++;
+        const segLen = cum[seg + 1] - cum[seg] || 1;
+        const u = (target - cum[seg]) / segLen;
+        const a = pts[seg];
+        const b = pts[(seg + 1) % n];
+        xs[i] = a[0] + (b[0] - a[0]) * u;
+        ys[i] = a[1] + (b[1] - a[1]) * u;
+      }
+      return { x: xs, y: ys };
+    }
+
+    function generateUFO(t) {
+      const hover = Math.sin(t * 2.2) * 0.08;
+      const beamW = 0.32 + Math.sin(t * 5) * 0.06;
+      const pts = [
+        // Top dome
+        [-0.32, -0.18 + hover], [-0.26, -0.38 + hover], [-0.12, -0.48 + hover],
+        [0.12, -0.48 + hover], [0.26, -0.38 + hover], [0.32, -0.18 + hover],
+        // Right saucer rim
+        [0.75, -0.05 + hover], [0.82, 0.05 + hover], [0.55, 0.18 + hover],
+        // Tractor beam down & across
+        [beamW, 0.18 + hover], [beamW * 1.45, 0.82], [-beamW * 1.45, 0.82], [-beamW, 0.18 + hover],
+        // Left saucer rim back to dome
+        [-0.55, 0.18 + hover], [-0.82, 0.05 + hover], [-0.75, -0.05 + hover],
+      ];
+      return resample2D(pts, 360);
+    }
+
+    function generateMushroom(t) {
+      const sway = Math.sin(t * 1.8) * 0.09;
+      const pts = [
+        // Base of stem -> up left side of stem
+        [-0.18, 0.78], [-0.14, 0.45], [-0.12 + sway * 0.5, 0.08],
+        // Under-cap left gill -> wide cap rim -> dome top -> right rim
+        [-0.72 + sway, 0.06], [-0.76 + sway, -0.14], [-0.58 + sway, -0.48],
+        [-0.25 + sway, -0.72], [0.0 + sway, -0.78], [0.25 + sway, -0.72],
+        [0.58 + sway, -0.48], [0.76 + sway, -0.14], [0.72 + sway, 0.06],
+        // Under-cap right gill -> down right side of stem -> base
+        [0.12 + sway * 0.5, 0.08], [0.14, 0.45], [0.18, 0.78], [0.0, 0.82],
+      ];
+      return resample2D(pts, 360);
+    }
+
+    function generateSmiley(t) {
+      const pts = [];
+      const wink = Math.sin(t * 2.5) > 0.7 ? 0.03 : 0.11;
+      // Outer circle (starting from right-middle)
+      for (let i = 0; i <= 36; i++) {
+        const a = (i / 36) * Math.PI * 2;
+        pts.push([Math.cos(a) * 0.78, Math.sin(a) * 0.78]);
+      }
+      // Trace smoothly into right eye
+      pts.push([0.30, -0.22]);
+      for (let i = 0; i <= 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        pts.push([0.28 + Math.cos(a) * 0.09, -0.22 + Math.sin(a) * wink]);
+      }
+      // Across to left eye
+      pts.push([-0.28, -0.22]);
+      for (let i = 0; i <= 12; i++) {
+        const a = (i / 12) * Math.PI * 2;
+        pts.push([-0.28 + Math.cos(a) * 0.09, -0.22 + Math.sin(a) * 0.11]);
+      }
+      // Down into big smile arc
+      for (let i = 0; i <= 18; i++) {
+        const a = 0.22 * Math.PI + (i / 18) * 0.56 * Math.PI;
+        pts.push([Math.cos(a) * 0.48, 0.05 + Math.sin(a) * 0.42]);
+      }
+      return resample2D(pts, 420);
+    }
+
+    function generateRocket(t) {
+      const flame = 0.25 + Math.sin(t * 18) * 0.12;
+      const pts = [
+        // Nose cone tip
+        [0, -0.85],
+        // Right fuselage
+        [0.18, -0.52], [0.24, -0.15], [0.24, 0.28],
+        // Right fin
+        [0.54, 0.56], [0.46, 0.64], [0.20, 0.46],
+        // Exhaust flame
+        [0.14, 0.48], [0.09, 0.48 + flame * 0.7], [0.0, 0.48 + flame], [-0.09, 0.48 + flame * 0.7], [-0.14, 0.48],
+        // Left fin
+        [-0.20, 0.46], [-0.46, 0.64], [-0.54, 0.56],
+        // Left fuselage back to nose
+        [-0.24, 0.28], [-0.24, -0.15], [-0.18, -0.52],
+      ];
+      return resample2D(pts, 360);
+    }
+
+    function generateCat(t) {
+      const twitch = Math.sin(t * 3.5) * 0.04;
+      const pts = [
+        // Top of head -> right ear -> right cheek
+        [-0.24, -0.34], [0.24, -0.34],
+        [0.52, -0.76], [0.58, -0.22],
+        // Right whiskers out & back
+        [0.86, -0.08 + twitch], [0.58, 0.02],
+        [0.84, 0.14 - twitch], [0.54, 0.16],
+        // Chin -> mouth 'w' -> nose
+        [0.32, 0.52], [0.0, 0.60], [-0.32, 0.52],
+        // Left whiskers out & back
+        [-0.54, 0.16], [-0.84, 0.14 - twitch],
+        [-0.58, 0.02], [-0.86, -0.08 + twitch],
+        // Left cheek -> left ear -> back to top
+        [-0.58, -0.22], [-0.52, -0.76],
+      ];
+      return resample2D(pts, 360);
+    }
+
+    function generateECG(t) {
+      const N = 360;
+      const xs = new Float32Array(N);
+      const ys = new Float32Array(N);
+      const scroll = (t * 0.55) % 1;
+      for (let i = 0; i < N; i++) {
+        // Out-and-back X so it's a closed loop with zero flyback jump
+        const u = i < N / 2 ? i / (N / 2) : (N - i) / (N / 2);
+        const x = -0.85 + u * 1.7;
+        const p = (u + scroll) % 1;
+        // P-QRS-T heartbeat complex
+        const pWave = 0.12 * Math.exp(-Math.pow((p - 0.20) / 0.035, 2));
+        const qDip  = -0.12 * Math.exp(-Math.pow((p - 0.33) / 0.014, 2));
+        const rPeak = 0.72 * Math.exp(-Math.pow((p - 0.37) / 0.016, 2));
+        const sDip  = -0.24 * Math.exp(-Math.pow((p - 0.41) / 0.016, 2));
+        const tWave = 0.20 * Math.exp(-Math.pow((p - 0.58) / 0.055, 2));
+        xs[i] = x;
+        ys[i] = -(pWave + qDip + rPeak + sDip + tWave);
+      }
+      return { x: xs, y: ys };
+    }
+
+    function generateCalibrationPattern() {
+      // Full ILDA-style Diagnostic Calibration Frame:
+      // 1. Outer square [-0.82..0.82] -> checks full-scale bounds, pincushion/barrel distortion, & corner overshoot
+      // 2. 45-deg diagonals (X) -> checks X/Y phase skew & corner tracking
+      // 3. Center '+' crosshair traced out-and-back -> reveals galvo lag / hysteresis (double-line separation)
+      // 4. Inner square [-0.42..0.42] + inscribed circle (r=0.42) -> checks linearity & 1:1 aspect ratio
+      // 5. Bold TOP-RIGHT arrow (+X, +Y) -> verifies polarity & axis assignment
+      const pts = [
+        // Outer square (clockwise from top-right)
+        [0.82, -0.82], [0.82, 0.82], [-0.82, 0.82], [-0.82, -0.82], [0.82, -0.82],
+        // Diagonal 1: top-right -> bottom-left -> top-left -> bottom-right -> center
+        [-0.82, 0.82], [-0.82, -0.82], [0.82, 0.82], [0.0, 0.0],
+        // Retraced '+' crosshair (out-and-back on all 4 arms to expose hysteresis/lag)
+        [0.82, 0.0], [-0.82, 0.0], [0.0, 0.0],
+        [0.0, -0.82], [0.0, 0.82], [0.0, 0.0],
+        // Inner square [-0.42..0.42]
+        [0.42, -0.42], [0.42, 0.42], [-0.42, 0.42], [-0.42, -0.42], [0.42, -0.42],
+        // Inscribed circle (r = 0.42)
+        [0.42, 0.0],
+      ];
+      for (let i = 1; i <= 32; i++) {
+        const a = (i / 32) * Math.PI * 2;
+        pts.push([Math.cos(a) * 0.42, Math.sin(a) * 0.42]);
+      }
+      // Bold TOP-RIGHT polarity arrow
+      pts.push(
+        [0.0, 0.0], [0.64, -0.64],
+        [0.42, -0.64], [0.64, -0.64], [0.64, -0.42], [0.64, -0.64],
+        [0.82, -0.82]
+      );
+      return resample2D(pts, 480);
+    }
+
+    function buildFreehandMandala() {
+      const sym = Math.max(1, state.symmetry);
+      const allPts = [];
+      const source = strokes.length > 0 ? strokes : [
+        // Default star motif if user hasn't drawn yet
+        Array.from({ length: 40 }, (_, i) => {
+          const a = (i / 40) * Math.PI * 2;
+          const r = 0.35 + 0.35 * Math.sin(a * 3);
+          return { x: Math.cos(a) * r, y: Math.sin(a) * r };
+        }),
+      ];
+
+      for (let s = 0; s < sym; s++) {
+        const ang = (s / sym) * Math.PI * 2;
+        const c = Math.cos(ang), sn = Math.sin(ang);
+        for (const stroke of source) {
+          for (const pt of stroke) {
+            allPts.push({ x: pt.x * c - pt.y * sn, y: pt.x * sn + pt.y * c });
+          }
+        }
+      }
+
+      const xs = new Float32Array(allPts.length);
+      const ys = new Float32Array(allPts.length);
+      for (let i = 0; i < allPts.length; i++) {
+        xs[i] = allPts[i].x;
+        ys[i] = allPts[i].y;
+      }
+      return { x: xs, y: ys };
+    }
+
+    function pushPathToWorklet(xArr, yArr) {
+      pathX = xArr;
+      pathY = yArr;
+      if (workletNode) {
+        workletNode.port.postMessage({ type: 'path', x: xArr, y: yArr });
+      }
+    }
+
+    function pushParamsToWorklet() {
+      if (!workletNode) return;
+      const isCal = state.mode === 'calibrate';
+      workletNode.port.postMessage({
+        type: 'params',
+        scanHz: state.slowMode ? state.slowHz : state.scanHz,
+        slewLimit: state.slewLimit,
+        galvoCutoff: state.galvoCutoff,
+        cornerDwell: state.cornerDwell,
+        gain: state.gain,
+        spinSpeed: isCal ? 0 : state.spinSpeed,
+        breathRate: 0.45,
+        breathDepth: isCal ? 0 : state.breathDepth,
+        shimmerAmt: isCal ? 0 : state.shimmerAmt,
+        shimmerFreq: state.shimmerFreq,
+        invertX: state.invertX,
+        invertY: state.invertY,
+        swapXY: state.swapXY,
+      });
+    }
+
+    // --- Canvas & Freehand Drawing ---
+    function resize() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      ctx.fillStyle = '#000';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+    }
+
+    function clientToNorm(clientX, clientY) {
+      const cx = canvas.width * 0.5;
+      const cy = canvas.height * 0.5;
+      const scale = Math.min(canvas.width, canvas.height) * 0.42;
+      return {
+        x: Math.max(-1, Math.min(1, (clientX - cx) / scale)),
+        y: Math.max(-1, Math.min(1, (clientY - cy) / scale)),
+      };
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (state.mode !== 'draw') return;
+      activeStroke = [clientToNorm(e.clientX, e.clientY)];
+      strokes.push(activeStroke);
+      const { x, y } = buildFreehandMandala();
+      pushPathToWorklet(x, y);
+    });
+
+    canvas.addEventListener('pointermove', (e) => {
+      if (!activeStroke || state.mode !== 'draw') return;
+      const pt = clientToNorm(e.clientX, e.clientY);
+      const prev = activeStroke[activeStroke.length - 1];
+      if (Math.hypot(pt.x - prev.x, pt.y - prev.y) > 0.015) {
+        activeStroke.push(pt);
+        const { x, y } = buildFreehandMandala();
+        pushPathToWorklet(x, y);
+      }
+    });
+
+    window.addEventListener('pointerup', () => {
+      activeStroke = null;
+    });
+
+    // --- Audio Engine ---
+    const audioBtn = document.getElementById('audio-btn');
+    audioBtn.addEventListener('click', async () => {
+      if (isAudioPlaying) {
+        if (workletNode) workletNode.disconnect();
+        if (audioCtx) await audioCtx.close();
+        audioCtx = null;
+        workletNode = null;
+        isAudioPlaying = false;
+        audioBtn.textContent = 'Start Galvo Audio';
+        audioBtn.classList.remove('live');
+      } else {
+        try {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          audioCtx = new AudioCtx();
+          if (audioCtx.state === 'suspended') await audioCtx.resume();
+          await audioCtx.audioWorklet.addModule(new URL('./src/audio/galvo.worklet.js', import.meta.url));
+          workletNode = new AudioWorkletNode(audioCtx, 'galvo-scanner-processor', {
+            numberOfInputs: 0,
+            numberOfOutputs: 1,
+            outputChannelCount: [2],
+          });
+          workletNode.connect(audioCtx.destination);
+          isAudioPlaying = true;
+          audioBtn.textContent = 'Stop Galvo Audio';
+          audioBtn.classList.add('live');
+          pushParamsToWorklet();
+          pushPathToWorklet(pathX, pathY);
+        } catch (err) {
+          console.error('Failed to start Galvo AudioWorklet:', err);
+        }
+      }
+    });
+
+    // --- UI Bindings ---
+    const modeBtns = document.querySelectorAll('.mode-btn');
+    const modeHint = document.getElementById('mode-hint');
+    modeBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        state.mode = btn.dataset.mode;
+        modeBtns.forEach((b) => b.classList.toggle('active', b === btn));
+        modeHint.textContent = MODE_HINTS[state.mode] || '';
+        if (state.mode === 'draw') {
+          const { x, y } = buildFreehandMandala();
+          pushPathToWorklet(x, y);
+        } else if (state.mode === 'calibrate') {
+          const { x, y } = generateCalibrationPattern();
+          pushPathToWorklet(x, y);
+        }
+        pushParamsToWorklet();
+      });
+    });
+
+    function bindRange(id, key, fmt) {
+      const input = document.getElementById(id);
+      const label = document.getElementById(`${id}-val`);
+      const update = () => {
+        state[key] = Number(input.value);
+        if (label) label.textContent = fmt(state[key]);
+        pushParamsToWorklet();
+        if (state.mode === 'draw' && key === 'symmetry') {
+          const { x, y } = buildFreehandMandala();
+          pushPathToWorklet(x, y);
+        }
+      };
+      input.addEventListener('input', update);
+      update();
+    }
+
+    bindRange('param-a', 'paramA', (v) => String(v));
+    bindRange('param-b', 'paramB', (v) => String(v));
+    bindRange('morph-speed', 'morphSpeed', (v) => v.toFixed(2));
+    bindRange('symmetry', 'symmetry', (v) => `${v}x`);
+    bindRange('spin-speed', 'spinSpeed', (v) => v.toFixed(2));
+    bindRange('breath-depth', 'breathDepth', (v) => v.toFixed(2));
+    bindRange('shimmer-amt', 'shimmerAmt', (v) => v.toFixed(2));
+    bindRange('shimmer-freq', 'shimmerFreq', (v) => String(v));
+    bindRange('gain', 'gain', (v) => v.toFixed(2));
+    bindRange('scan-hz', 'scanHz', (v) => `${v}Hz`);
+    bindRange('slow-hz', 'slowHz', (v) => `${v.toFixed(2)}Hz`);
+    bindRange('slew-limit', 'slewLimit', (v) => v.toFixed(4));
+
+    const slowModeCheck = document.getElementById('slow-mode');
+    const slowHzInput = document.getElementById('slow-hz');
+    const slowHzVal = document.getElementById('slow-hz-val');
+    slowModeCheck.addEventListener('change', () => {
+      state.slowMode = slowModeCheck.checked;
+      pushParamsToWorklet();
+    });
+    document.querySelectorAll('.slow-preset-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const hz = Number(btn.dataset.hz);
+        state.slowHz = hz;
+        state.slowMode = true;
+        slowModeCheck.checked = true;
+        slowHzInput.value = String(hz);
+        slowHzVal.textContent = `${hz.toFixed(2)}Hz`;
+        pushParamsToWorklet();
+      });
+    });
+    bindRange('galvo-lpf', 'galvoCutoff', (v) => `${v}Hz`);
+    bindRange('corner-dwell', 'cornerDwell', (v) => String(v));
+    bindRange('persistence', 'persistence', (v) => `${v}ms`);
+
+    document.getElementById('invert-x').addEventListener('change', (e) => {
+      state.invertX = e.target.checked;
+      pushParamsToWorklet();
+    });
+    document.getElementById('invert-y').addEventListener('change', (e) => {
+      state.invertY = e.target.checked;
+      pushParamsToWorklet();
+    });
+    document.getElementById('swap-xy').addEventListener('change', (e) => {
+      state.swapXY = e.target.checked;
+      pushParamsToWorklet();
+    });
+
+    document.getElementById('clear-draw').addEventListener('click', () => {
+      strokes = [];
+      if (state.mode === 'draw') {
+        const { x, y } = buildFreehandMandala();
+        pushPathToWorklet(x, y);
+      }
+    });
+    document.getElementById('undo-draw').addEventListener('click', () => {
+      strokes.pop();
+      if (state.mode === 'draw') {
+        const { x, y } = buildFreehandMandala();
+        pushPathToWorklet(x, y);
+      }
+    });
+
+    // --- Main Animation Loop ---
+    function frame(now) {
+      if (!lastTime) lastTime = now;
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+
+      morphTime += dt * state.morphSpeed;
+      spinAngle += dt * state.spinSpeed;
+      breathPhase += dt * 0.45 * Math.PI * 2;
+
+      // Update procedural path each frame
+      if (state.mode === 'torus') {
+        const p = generateTorusKnot(state.paramA, state.paramB, morphTime);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'cube') {
+        const p = generate3DCube(morphTime, state.paramA);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'octahedron') {
+        const p = generate3DOctahedron(morphTime, state.paramA);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'tetra') {
+        const p = generate3DTetrahedron(morphTime, state.paramA);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'bipyramid') {
+        const p = generate3DBipyramid(state.paramA, state.paramB, morphTime);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'septopert') {
+        const p = generateSeptopert(state.paramA, state.paramB, morphTime);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'maurer') {
+        const p = generateMaurerRose(state.paramA, state.paramB, morphTime);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'vortex') {
+        const p = generateVortex(state.paramA, state.paramB, morphTime);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'harmonograph') {
+        const p = generateHarmonograph(state.paramA, state.paramB, morphTime);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'ufo') {
+        const p = generateUFO(morphTime);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'mushroom') {
+        const p = generateMushroom(morphTime);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'smiley') {
+        const p = generateSmiley(morphTime);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'rocket') {
+        const p = generateRocket(morphTime);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'cat') {
+        const p = generateCat(morphTime);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'ecg') {
+        const p = generateECG(morphTime);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'dna') {
+        const p = generateDNA(state.paramA, state.paramB, morphTime);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'saturn') {
+        const p = generateSaturn(state.paramA, state.paramB, morphTime);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'tunnel') {
+        const p = generateTunnel(state.paramA, state.paramB, morphTime);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'mobius') {
+        const p = generateMobius(state.paramA, state.paramB, morphTime);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'lorenz') {
+        const p = generateLorenz(state.paramA, state.paramB, morphTime);
+        pushPathToWorklet(p.x, p.y);
+      } else if (state.mode === 'galaxy') {
+        const p = generateGalaxy(state.paramA, state.paramB, morphTime);
+        pushPathToWorklet(p.x, p.y);
+      }
+
+      // Persistence trail fade
+      const alpha = state.persistence > 0 ? Math.min(1, dt / (state.persistence / 1000)) : 1;
+      ctx.fillStyle = `rgba(0, 0, 0, ${alpha})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // Draw slew-limited galvo preview
+      const cx = canvas.width * 0.5;
+      const cy = canvas.height * 0.5;
+      const radius = Math.min(canvas.width, canvas.height) * 0.42;
+      const isCal = state.mode === 'calibrate';
+      const cosA = isCal ? 1 : Math.cos(spinAngle);
+      const sinA = isCal ? 0 : Math.sin(spinAngle);
+      const invX = state.invertX ? -1 : 1;
+      const invY = state.invertY ? -1 : 1;
+      const baseScale = isCal ? state.gain : state.gain * (1 + Math.sin(breathPhase) * state.breathDepth);
+      const slewVisual = state.slewLimit * 3.5;
+
+      ctx.strokeStyle = '#38ff7a';
+      ctx.lineWidth = 1.6;
+      const len = pathX.length;
+
+      if (state.slowMode) {
+        // Ultra-slow mode: trace the actual moving laser dot segment for this frame
+        const subSteps = 24;
+        const stepPhase = (state.slowHz * dt) / subSteps;
+        ctx.beginPath();
+        ctx.moveTo(cx + previewX * radius, cy + previewY * radius);
+        for (let sIdx = 0; sIdx < subSteps; sIdx++) {
+          slowScanPhase = (slowScanPhase + stepPhase) % 1;
+          const fIdx = slowScanPhase * len;
+          const i0 = Math.floor(fIdx) % len;
+          const i1 = (i0 + 1) % len;
+          const frac = fIdx - Math.floor(fIdx);
+          const rawX = pathX[i0] + (pathX[i1] - pathX[i0]) * frac;
+          const rawY = pathY[i0] + (pathY[i1] - pathY[i0]) * frac;
+
+          let s = baseScale;
+          if (state.shimmerAmt > 0) {
+            s *= 1 + Math.sin(slowScanPhase * state.shimmerFreq * Math.PI * 2 + morphTime * 4) * state.shimmerAmt;
+          }
+          previewX = (rawX * cosA - rawY * sinA) * s * invX;
+          previewY = (rawX * sinA + rawY * cosA) * s * invY;
+          ctx.lineTo(cx + previewX * radius, cy + previewY * radius);
+        }
+        ctx.stroke();
+
+        // Bright glowing laser head dot
+        ctx.fillStyle = '#c8ffd8';
+        ctx.beginPath();
+        ctx.arc(cx + previewX * radius, cy + previewY * radius, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        for (let i = 0; i <= len; i++) {
+          const idx = i % len;
+          let s = baseScale;
+          if (state.shimmerAmt > 0) {
+            s *= 1 + Math.sin((i / len) * state.shimmerFreq * Math.PI * 2 + morphTime * 4) * state.shimmerAmt;
+          }
+          const tx = (pathX[idx] * cosA - pathY[idx] * sinA) * s * invX;
+          const ty = (pathX[idx] * sinA + pathY[idx] * cosA) * s * invY;
+
+          // Visual slew preview
+          const dx = tx - previewX;
+          const dy = ty - previewY;
+          const dist = Math.hypot(dx, dy);
+          if (dist > slewVisual) {
+            previewX += (dx / dist) * slewVisual;
+            previewY += (dy / dist) * slewVisual;
+          } else {
+            previewX = tx;
+            previewY = ty;
+          }
+
+          const px = cx + previewX * radius;
+          const py = cy + previewY * radius;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+      }
+
+      if (isCal) {
+        ctx.fillStyle = 'rgba(125, 255, 170, 0.85)';
+        ctx.font = '12px monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText('TOP-RIGHT (+X, +Y)', cx + radius * 0.65, cy - radius * 0.86);
+        ctx.fillText('Verify arrow points to TOP-RIGHT on laser', cx, cy + radius * 0.94);
+      }
+
+      requestAnimationFrame(frame);
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+    requestAnimationFrame(frame);
+  </script>
+</body>
+</html>

@@ -259,11 +259,15 @@
   </aside>
 
   <script type="module">
-    import { loadRigPolarity, saveRigPolarity } from './src/ui/sharedPolarity.js';
+    import {
+      createEqChain,
+      bindEqControls,
+      bindPolarityControls,
+      initPatchManager,
+    } from './src/ui/suiteCommon.js';
 
     const canvas = document.getElementById('scope-canvas');
     const ctx = canvas.getContext('2d');
-    const rigPol = loadRigPolarity();
 
     const state = {
       tuningIdx: 0,
@@ -292,13 +296,11 @@
       gain: 0.85,
       galvoCutoff: 1200,
       persistence: 180,
-      invertX: rigPol.invertX,
-      invertY: rigPol.invertY,
-      swapXY: rigPol.swapXY,
+      invertX: false,
+      invertY: false,
+      swapXY: false,
     };
 
-    const EQ_FREQS = [500, 1000, 2000, 4000, 8000, 16000];
-    const eqSliders = Array.from(document.querySelectorAll('.eq-slider'));
     let audioCtx = null;
     let workletNode = null;
     let eqNodes = [];
@@ -368,19 +370,9 @@
             outputChannelCount: [2],
           });
 
-          eqNodes = EQ_FREQS.map((freq, idx) => {
-            const f = audioCtx.createBiquadFilter();
-            f.type = 'peaking';
-            f.frequency.value = freq;
-            f.Q.value = 1.41;
-            f.gain.value = Number(eqSliders[idx].value);
-            return f;
-          });
-          let prev = workletNode;
-          for (const eq of eqNodes) {
-            prev.connect(eq);
-            prev = eq;
-          }
+          eqNodes = createEqChain(audioCtx, eqCtrl.sliders);
+          workletNode.connect(eqNodes[0]);
+          const prev = eqNodes[eqNodes.length - 1];
 
           // Split L/R after EQ into two AnalyserNodes so canvas renders the live X-Y output
           const splitter = audioCtx.createChannelSplitter(2);
@@ -451,39 +443,10 @@
         syncWorklet();
       });
     });
-    const invertXEl = document.getElementById('invert-x');
-    const invertYEl = document.getElementById('invert-y');
-    const swapXYEl = document.getElementById('swap-xy');
-    invertXEl.checked = state.invertX;
-    invertYEl.checked = state.invertY;
-    swapXYEl.checked = state.swapXY;
-    const onPolarityChange = () => {
-      state.invertX = invertXEl.checked;
-      state.invertY = invertYEl.checked;
-      state.swapXY = swapXYEl.checked;
-      saveRigPolarity(state);
-      syncWorklet();
-    };
-    invertXEl.addEventListener('change', onPolarityChange);
-    invertYEl.addEventListener('change', onPolarityChange);
-    swapXYEl.addEventListener('change', onPolarityChange);
-    document.getElementById('eq-reset-btn').addEventListener('click', () => {
-      eqSliders.forEach((s, idx) => {
-        s.value = '0';
-        const lbl = document.getElementById(`eq-val-${idx}`);
-        if (lbl) lbl.textContent = '0';
-        if (eqNodes[idx] && audioCtx) eqNodes[idx].gain.setTargetAtTime(0, audioCtx.currentTime, 0.01);
-      });
-    });
-    eqSliders.forEach((slider, idx) => {
-      slider.addEventListener('input', () => {
-        const val = Number(slider.value);
-        const lbl = document.getElementById(`eq-val-${idx}`);
-        if (lbl) lbl.textContent = String(val);
-        if (eqNodes[idx] && audioCtx) {
-          eqNodes[idx].gain.setTargetAtTime(val, audioCtx.currentTime, 0.01);
-        }
-      });
+    bindPolarityControls(state, syncWorklet);
+    const eqCtrl = bindEqControls({
+      getNodes: () => eqNodes,
+      getCtx: () => audioCtx,
     });
 
     bindRange('tonic-hz', 'tonicHz', (v) => `${v.toFixed(1)}Hz`);
@@ -522,7 +485,6 @@
     });
 
     // --- Named Gliding Patches (localStorage) ---
-    const PATCH_KEY = 'tanpura_drone_patches_v1';
     const DEFAULT_PATCHES = {
       'Classic Pa-Sa Shruti': {
         tuningIdx: 0, tonicHz: 65.4, detuneCents: 4.5, jawari: 0.0, pluckMode: false, cycleHz: 0.22,
@@ -550,36 +512,6 @@
       },
     };
 
-    const patchNameInput = document.getElementById('patch-name');
-    const patchListSelect = document.getElementById('patch-list');
-    const patchStatus = document.getElementById('patch-status');
-
-    function getPatches() {
-      try {
-        const raw = localStorage.getItem(PATCH_KEY);
-        const parsed = raw ? JSON.parse(raw) : null;
-        if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) return parsed;
-      } catch {}
-      return structuredClone(DEFAULT_PATCHES);
-    }
-
-    function setPatches(p) {
-      try { localStorage.setItem(PATCH_KEY, JSON.stringify(p)); } catch {}
-    }
-
-    function refreshPatchList(selected = '') {
-      const patches = getPatches();
-      const names = Object.keys(patches).sort((a, b) => a.localeCompare(b));
-      patchListSelect.innerHTML = '';
-      for (const name of names) {
-        const opt = document.createElement('option');
-        opt.value = name;
-        opt.textContent = name;
-        if (name === selected) opt.selected = true;
-        patchListSelect.appendChild(opt);
-      }
-    }
-
     function setSlider(id, val, fmt) {
       const inp = document.getElementById(id);
       const lbl = document.getElementById(`${id}-val`);
@@ -587,68 +519,11 @@
       if (lbl) lbl.textContent = fmt(val);
     }
 
-    function applyPatch(p) {
-      Object.assign(state, {
-        tuningIdx: p.tuningIdx ?? state.tuningIdx,
-        tonicHz: p.tonicHz ?? state.tonicHz,
-        detuneCents: p.detuneCents ?? state.detuneCents,
-        jawari: p.jawari ?? state.jawari,
-        pluckMode: p.pluckMode ?? state.pluckMode,
-        cycleHz: p.cycleHz ?? state.cycleHz,
-        subOm: p.subOm ?? state.subOm,
-        taraf: p.taraf ?? state.taraf,
-        meendMix: p.meendMix ?? state.meendMix,
-        meendRatio: p.meendRatio ?? state.meendRatio,
-        autoMeend: p.autoMeend ?? state.autoMeend,
-        counterSpin: p.counterSpin ?? state.counterSpin,
-        lissajous: p.lissajous ?? state.lissajous,
-        toroid: p.toroid ?? state.toroid,
-        autoMorph: p.autoMorph ?? state.autoMorph,
-        phaseOff0: p.phaseOff0 ?? state.phaseOff0,
-        phaseOff1: p.phaseOff1 ?? state.phaseOff1,
-        phaseOff2: p.phaseOff2 ?? state.phaseOff2,
-        xySkew: p.xySkew ?? state.xySkew,
-      });
-
-      document.getElementById('tuning').value = String(state.tuningIdx);
-      document.getElementById('pluck-mode').checked = state.pluckMode;
-      document.getElementById('auto-meend').checked = state.autoMeend;
-      document.getElementById('auto-morph').checked = state.autoMorph;
-
-      setSlider('tonic-hz', state.tonicHz, (v) => `${v.toFixed(1)}Hz`);
-      setSlider('detune', state.detuneCents, (v) => `${v.toFixed(1)}c`);
-      setSlider('jawari', state.jawari, (v) => v.toFixed(2));
-      setSlider('cycle-hz', state.cycleHz, (v) => `${v.toFixed(2)}Hz`);
-      setSlider('sub-om', state.subOm, (v) => v.toFixed(2));
-      setSlider('taraf', state.taraf, (v) => v.toFixed(2));
-      setSlider('meend-mix', state.meendMix, (v) => v.toFixed(2));
-      setSlider('counter-spin', state.counterSpin, (v) => v.toFixed(2));
-      setSlider('lissajous', state.lissajous, (v) => v.toFixed(2));
-      setSlider('toroid', state.toroid, (v) => v.toFixed(2));
-      setSlider('phase-0', state.phaseOff0, (v) => `${v}°`);
-      setSlider('phase-1', state.phaseOff1, (v) => `${v}°`);
-      setSlider('phase-2', state.phaseOff2, (v) => `${v}°`);
-      setSlider('xy-skew', state.xySkew, (v) => `${v}°`);
-
-      if (Array.isArray(p.eq)) {
-        eqSliders.forEach((s, idx) => {
-          const val = p.eq[idx] ?? 0;
-          s.value = String(val);
-          const lbl = document.getElementById(`eq-val-${idx}`);
-          if (lbl) lbl.textContent = String(val);
-          if (eqNodes[idx] && audioCtx) {
-            eqNodes[idx].gain.setTargetAtTime(val, audioCtx.currentTime, 0.05);
-          }
-        });
-      }
-      syncWorklet();
-    }
-
-    function savePatch() {
-      const name = patchNameInput.value.trim();
-      if (!name) { patchStatus.textContent = 'Enter a patch name first'; return; }
-      const patches = getPatches();
-      patches[name] = {
+    initPatchManager({
+      storageKey: 'tanpura_drone_patches_v1',
+      defaultPatches: DEFAULT_PATCHES,
+      loadVerb: 'Gliding to',
+      capturePatch: () => ({
         tuningIdx: state.tuningIdx, tonicHz: state.tonicHz, detuneCents: state.detuneCents,
         jawari: state.jawari, pluckMode: state.pluckMode, cycleHz: state.cycleHz,
         subOm: state.subOm, taraf: state.taraf, meendMix: state.meendMix,
@@ -656,33 +531,55 @@
         counterSpin: state.counterSpin, lissajous: state.lissajous, toroid: state.toroid,
         autoMorph: state.autoMorph, phaseOff0: state.phaseOff0, phaseOff1: state.phaseOff1,
         phaseOff2: state.phaseOff2, xySkew: state.xySkew,
-        eq: eqSliders.map((s) => Number(s.value)),
-      };
-      setPatches(patches);
-      refreshPatchList(name);
-      patchStatus.textContent = `Saved "${name}"`;
-    }
+        eq: eqCtrl.getValues(),
+      }),
+      applyPatch: (p) => {
+        Object.assign(state, {
+          tuningIdx: p.tuningIdx ?? state.tuningIdx,
+          tonicHz: p.tonicHz ?? state.tonicHz,
+          detuneCents: p.detuneCents ?? state.detuneCents,
+          jawari: p.jawari ?? state.jawari,
+          pluckMode: p.pluckMode ?? state.pluckMode,
+          cycleHz: p.cycleHz ?? state.cycleHz,
+          subOm: p.subOm ?? state.subOm,
+          taraf: p.taraf ?? state.taraf,
+          meendMix: p.meendMix ?? state.meendMix,
+          meendRatio: p.meendRatio ?? state.meendRatio,
+          autoMeend: p.autoMeend ?? state.autoMeend,
+          counterSpin: p.counterSpin ?? state.counterSpin,
+          lissajous: p.lissajous ?? state.lissajous,
+          toroid: p.toroid ?? state.toroid,
+          autoMorph: p.autoMorph ?? state.autoMorph,
+          phaseOff0: p.phaseOff0 ?? state.phaseOff0,
+          phaseOff1: p.phaseOff1 ?? state.phaseOff1,
+          phaseOff2: p.phaseOff2 ?? state.phaseOff2,
+          xySkew: p.xySkew ?? state.xySkew,
+        });
 
-    document.getElementById('patch-save').addEventListener('click', savePatch);
-    patchNameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') savePatch(); });
-    document.getElementById('patch-load').addEventListener('click', () => {
-      const name = patchListSelect.value;
-      const patches = getPatches();
-      if (!name || !patches[name]) return;
-      applyPatch(patches[name]);
-      patchNameInput.value = name;
-      patchStatus.textContent = `Gliding to "${name}"`;
+        document.getElementById('tuning').value = String(state.tuningIdx);
+        document.getElementById('pluck-mode').checked = state.pluckMode;
+        document.getElementById('auto-meend').checked = state.autoMeend;
+        document.getElementById('auto-morph').checked = state.autoMorph;
+
+        setSlider('tonic-hz', state.tonicHz, (v) => `${v.toFixed(1)}Hz`);
+        setSlider('detune', state.detuneCents, (v) => `${v.toFixed(1)}c`);
+        setSlider('jawari', state.jawari, (v) => v.toFixed(2));
+        setSlider('cycle-hz', state.cycleHz, (v) => `${v.toFixed(2)}Hz`);
+        setSlider('sub-om', state.subOm, (v) => v.toFixed(2));
+        setSlider('taraf', state.taraf, (v) => v.toFixed(2));
+        setSlider('meend-mix', state.meendMix, (v) => v.toFixed(2));
+        setSlider('counter-spin', state.counterSpin, (v) => v.toFixed(2));
+        setSlider('lissajous', state.lissajous, (v) => v.toFixed(2));
+        setSlider('toroid', state.toroid, (v) => v.toFixed(2));
+        setSlider('phase-0', state.phaseOff0, (v) => `${v}°`);
+        setSlider('phase-1', state.phaseOff1, (v) => `${v}°`);
+        setSlider('phase-2', state.phaseOff2, (v) => `${v}°`);
+        setSlider('xy-skew', state.xySkew, (v) => `${v}°`);
+
+        if (Array.isArray(p.eq)) eqCtrl.setValues(p.eq, 0.05);
+        syncWorklet();
+      },
     });
-    document.getElementById('patch-delete').addEventListener('click', () => {
-      const name = patchListSelect.value;
-      const patches = getPatches();
-      if (!name || !patches[name]) return;
-      delete patches[name];
-      setPatches(patches);
-      refreshPatchList();
-      patchStatus.textContent = `Deleted "${name}"`;
-    });
-    refreshPatchList();
     bindRange('persistence', 'persistence', (v) => `${v}ms`);
 
     function resize() {

@@ -197,7 +197,12 @@
   </aside>
 
   <script type="module">
-    import { loadRigPolarity, saveRigPolarity } from './src/ui/sharedPolarity.js';
+    import {
+      createEqChain,
+      bindEqControls,
+      bindPolarityControls,
+      initPatchManager,
+    } from './src/ui/suiteCommon.js';
 
     (function() {
         // --- DOM Elements ---
@@ -226,27 +231,11 @@
         
         const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
 
-        const eqFrequencies = [500, 1000, 2000, 4000, 8000, 16000];
-        const eqSliders = Array.from(document.querySelectorAll('.eq-slider'));
         const gainTauInput = document.getElementById('gain-tau');
         const gainTauVal = document.getElementById('gain-tau-val');
         const fadeInBtn = document.getElementById('fade-in-btn');
         const fadeOutBtn = document.getElementById('fade-out-btn');
-        const invertXCheck = document.getElementById('invert-x');
-        const invertYCheck = document.getElementById('invert-y');
-        const swapXYCheck = document.getElementById('swap-xy');
-        const eqResetBtn = document.getElementById('eq-reset-btn');
-        const rigPol = loadRigPolarity();
-        invertXCheck.checked = rigPol.invertX;
-        invertYCheck.checked = rigPol.invertY;
-        swapXYCheck.checked = rigPol.swapXY;
-        const PATCH_STORAGE_KEY = 'quad_synth_patches_v1';
-        const patchNameInput = document.getElementById('patch-name');
-        const patchListSelect = document.getElementById('patch-list');
-        const patchSaveBtn = document.getElementById('patch-save');
-        const patchLoadBtn = document.getElementById('patch-load');
-        const patchDeleteBtn = document.getElementById('patch-delete');
-        const patchStatus = document.getElementById('patch-status');
+        const polarityState = { invertX: false, invertY: false, swapXY: false };
 
         const WAVE_TO_CODE = { sine: 0, square: 1, triangle: 2, sawtooth: 3 };
         const MAP_TO_CODE = { '0': 0, 'k': 1, '1-k': 2, 'k-1': 3 };
@@ -296,9 +285,9 @@
                 mYCos1: MAP_TO_CODE[mappings.y_cos_1.value] ?? 0,
                 mYSin2: MAP_TO_CODE[mappings.y_sin_2.value] ?? 0,
                 mYCos2: MAP_TO_CODE[mappings.y_cos_2.value] ?? 0,
-                invertX: invertXCheck.checked,
-                invertY: invertYCheck.checked,
-                swapXY: swapXYCheck.checked,
+                invertX: polarityState.invertX,
+                invertY: polarityState.invertY,
+                swapXY: polarityState.swapXY,
             });
         }
 
@@ -337,23 +326,10 @@
                     gainNode = audioCtx.createGain();
                     gainNode.gain.setValueAtTime(0, audioCtx.currentTime);
 
-                    eqNodes = eqFrequencies.map((freq, idx) => {
-                        const filter = audioCtx.createBiquadFilter();
-                        filter.type = 'peaking';
-                        filter.frequency.value = freq;
-                        filter.Q.value = 1.41;
-                        filter.gain.value = +eqSliders[idx].value;
-                        return filter;
-                    });
-
-                    let prevNode = workletNode;
-                    prevNode.connect(gainNode);
-                    prevNode = gainNode;
-                    for (const eq of eqNodes) {
-                        prevNode.connect(eq);
-                        prevNode = eq;
-                    }
-                    prevNode.connect(audioCtx.destination);
+                    eqNodes = createEqChain(audioCtx, eqCtrl.sliders);
+                    workletNode.connect(gainNode);
+                    gainNode.connect(eqNodes[0]);
+                    eqNodes[eqNodes.length - 1].connect(audioCtx.destination);
 
                     isAudioPlaying = true;
                     audioToggleButton.textContent = 'Stop Audio';
@@ -406,15 +382,6 @@
                 gainNode.gain.setTargetAtTime(+params.vol.value, audioCtx.currentTime, tau * 0.35);
             }
 
-            eqSliders.forEach((slider, idx) => {
-                const val = +slider.value;
-                const label = document.getElementById(`eq-val-${idx}`);
-                if (label) label.textContent = val;
-                if (eqNodes[idx] && audioCtx) {
-                    eqNodes[idx].gain.setTargetAtTime(val, audioCtx.currentTime, 0.01);
-                }
-            });
-
             syncWorklet();
         }
 
@@ -454,27 +421,32 @@
             let currentTheta2 = visualPhase2;
             let nextX, nextY;
 
+            // Hoist all 8 mapping weights, scale, and polarity outside 200-point loop (eliminates 2,400 DOM reads/frame)
+            const wxS1 = getMappingValue(mappings.x_sin_1.value, k);
+            const wxC1 = getMappingValue(mappings.x_cos_1.value, k);
+            const wxS2 = getMappingValue(mappings.x_sin_2.value, k);
+            const wxC2 = getMappingValue(mappings.x_cos_2.value, k);
+            const wyS1 = getMappingValue(mappings.y_sin_1.value, k);
+            const wyC1 = getMappingValue(mappings.y_cos_1.value, k);
+            const wyS2 = getMappingValue(mappings.y_sin_2.value, k);
+            const wyC2 = getMappingValue(mappings.y_cos_2.value, k);
+            const scale = Math.min(canvas.width, canvas.height) / 4.0;
+            const invX = polarityState.invertX ? -1 : 1;
+            const invY = polarityState.invertY ? -1 : 1;
+            const swap = polarityState.swapXY;
+
             for(let i = 0; i < pointsToDraw; i++) {
                 currentTheta1 += step1;
                 currentTheta2 += step2;
                 const sin1 = Math.sin(currentTheta1 + phaseOffset1), cos1 = Math.cos(currentTheta1 + phaseOffset1);
                 const sin2 = Math.sin(currentTheta2 + phaseOffset2), cos2 = Math.cos(currentTheta2 + phaseOffset2);
 
-                let x = 0, y = 0;
-                x += sin1 * getMappingValue(mappings.x_sin_1.value, k);
-                x += cos1 * getMappingValue(mappings.x_cos_1.value, k);
-                x += sin2 * getMappingValue(mappings.x_sin_2.value, k);
-                x += cos2 * getMappingValue(mappings.x_cos_2.value, k);
-                
-                y += sin1 * getMappingValue(mappings.y_sin_1.value, k);
-                y += cos1 * getMappingValue(mappings.y_cos_1.value, k);
-                y += sin2 * getMappingValue(mappings.y_sin_2.value, k);
-                y += cos2 * getMappingValue(mappings.y_cos_2.value, k);
-                
-                const scale = Math.min(canvas.width, canvas.height) / 4.0;
-                let gx = x * (invertXCheck.checked ? -1 : 1);
-                let gy = y * (invertYCheck.checked ? -1 : 1);
-                if (swapXYCheck.checked) { const tmp = gx; gx = gy; gy = tmp; }
+                const x = sin1 * wxS1 + cos1 * wxC1 + sin2 * wxS2 + cos2 * wxC2;
+                const y = sin1 * wyS1 + cos1 * wyC1 + sin2 * wyS2 + cos2 * wyC2;
+
+                let gx = x * invX;
+                let gy = y * invY;
+                if (swap) { const tmp = gx; gx = gy; gy = tmp; }
                 nextX = gx * scale;
                 nextY = gy * scale;
                 ctx.lineTo(nextX, nextY);
@@ -495,44 +467,10 @@
             ctx.translate(canvas.width / 2, canvas.height / 2);
         }
         
-        // --- Patch Load / Save Macros (localStorage) ---
-        function getStoredPatches() {
-            try {
-                const raw = localStorage.getItem(PATCH_STORAGE_KEY);
-                const parsed = raw ? JSON.parse(raw) : {};
-                return parsed && typeof parsed === 'object' ? parsed : {};
-            } catch {
-                return {};
-            }
-        }
-
-        function setStoredPatches(patches) {
-            try {
-                localStorage.setItem(PATCH_STORAGE_KEY, JSON.stringify(patches));
-            } catch (e) {
-                console.error('Failed to save patches to localStorage:', e);
-            }
-        }
-
-        function refreshPatchList(selectedName = '') {
-            const patches = getStoredPatches();
-            const names = Object.keys(patches).sort((a, b) => a.localeCompare(b));
-            patchListSelect.innerHTML = '';
-            if (names.length === 0) {
-                const opt = document.createElement('option');
-                opt.value = '';
-                opt.textContent = '-- No saved patches --';
-                patchListSelect.appendChild(opt);
-                return;
-            }
-            for (const name of names) {
-                const opt = document.createElement('option');
-                opt.value = name;
-                opt.textContent = name;
-                if (name === selectedName) opt.selected = true;
-                patchListSelect.appendChild(opt);
-            }
-        }
+        const eqCtrl = bindEqControls({
+            getNodes: () => eqNodes,
+            getCtx: () => audioCtx,
+        });
 
         function captureCurrentPatch() {
             const paramValues = {};
@@ -545,8 +483,7 @@
             for (const key in mappings) {
                 if (mappings[key]) mappingValues[key] = mappings[key].value;
             }
-            const eqValues = eqSliders.map((s) => s.value);
-            return { params: paramValues, mappings: mappingValues, eq: eqValues };
+            return { params: paramValues, mappings: mappingValues, eq: eqCtrl.getValues() };
         }
 
         function applyPatch(patch) {
@@ -555,11 +492,8 @@
                 for (const key in patch.params) {
                     const el = params[key];
                     if (!el) continue;
-                    if (el.type === 'checkbox') {
-                        el.checked = Boolean(patch.params[key]);
-                    } else {
-                        el.value = String(patch.params[key]);
-                    }
+                    if (el.type === 'checkbox') el.checked = Boolean(patch.params[key]);
+                    else el.value = String(patch.params[key]);
                 }
             }
             if (patch.mappings) {
@@ -567,95 +501,29 @@
                     if (mappings[key]) mappings[key].value = String(patch.mappings[key]);
                 }
             }
-            if (Array.isArray(patch.eq)) {
-                eqSliders.forEach((slider, idx) => {
-                    if (patch.eq[idx] !== undefined) slider.value = String(patch.eq[idx]);
-                });
-            }
+            if (Array.isArray(patch.eq)) eqCtrl.setValues(patch.eq);
             updateAllDisplays();
         }
 
-        function saveCurrentPatch() {
-            const name = patchNameInput.value.trim();
-            if (!name) {
-                patchStatus.textContent = 'Enter a patch name first';
-                return;
-            }
-            const patches = getStoredPatches();
-            patches[name] = captureCurrentPatch();
-            setStoredPatches(patches);
-            refreshPatchList(name);
-            patchStatus.textContent = `Saved "${name}"`;
-        }
-
-        function loadSelectedPatch() {
-            const name = patchListSelect.value;
-            if (!name) return;
-            const patches = getStoredPatches();
-            if (!patches[name]) return;
-            applyPatch(patches[name]);
-            patchNameInput.value = name;
-            patchStatus.textContent = `Loaded "${name}"`;
-        }
-
-        function deleteSelectedPatch() {
-            const name = patchListSelect.value;
-            if (!name) return;
-            const patches = getStoredPatches();
-            delete patches[name];
-            setStoredPatches(patches);
-            refreshPatchList();
-            patchStatus.textContent = `Deleted "${name}"`;
-        }
-
         function init() {
-            for(const key in params) {
-                if(params[key]) {
-                    params[key].addEventListener('input', updateAllDisplays);
-                }
+            for (const key in params) {
+                if (params[key]) params[key].addEventListener('input', updateAllDisplays);
             }
-             for(const key in mappings) {
-                if(mappings[key]) {
-                    mappings[key].addEventListener('change', updateAllDisplays);
-                }
+            for (const key in mappings) {
+                if (mappings[key]) mappings[key].addEventListener('change', updateAllDisplays);
             }
-            eqSliders.forEach((slider) => {
-                slider.addEventListener('input', updateAllDisplays);
-            });
             gainTauInput.addEventListener('input', updateAllDisplays);
-            fadeInBtn.addEventListener('click', () => {
-                params.vol.value = '0.85';
-                updateAllDisplays();
+            fadeInBtn.addEventListener('click', () => { params.vol.value = '0.85'; updateAllDisplays(); });
+            fadeOutBtn.addEventListener('click', () => { params.vol.value = '0'; updateAllDisplays(); });
+            bindPolarityControls(polarityState, updateAllDisplays);
+            initPatchManager({
+                storageKey: 'quad_synth_patches_v1',
+                capturePatch: captureCurrentPatch,
+                applyPatch,
             });
-            fadeOutBtn.addEventListener('click', () => {
-                params.vol.value = '0';
-                updateAllDisplays();
-            });
-            const onPolarityChange = () => {
-                saveRigPolarity({
-                    invertX: invertXCheck.checked,
-                    invertY: invertYCheck.checked,
-                    swapXY: swapXYCheck.checked,
-                });
-                updateAllDisplays();
-            };
-            invertXCheck.addEventListener('change', onPolarityChange);
-            invertYCheck.addEventListener('change', onPolarityChange);
-            swapXYCheck.addEventListener('change', onPolarityChange);
-            eqResetBtn.addEventListener('click', () => {
-                eqSliders.forEach((s) => { s.value = '0'; });
-                updateAllDisplays();
-            });
-            patchSaveBtn.addEventListener('click', saveCurrentPatch);
-            patchLoadBtn.addEventListener('click', loadSelectedPatch);
-            patchDeleteBtn.addEventListener('click', deleteSelectedPatch);
-            patchNameInput.addEventListener('keydown', (e) => {
-                if (e.key === 'Enter') saveCurrentPatch();
-            });
-            refreshPatchList();
             audioToggleButton.addEventListener('click', toggleAudio);
             window.onresize = resize;
-            
+
             resize();
             updateAllDisplays();
             requestAnimationFrame(mainLoop);

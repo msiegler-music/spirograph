@@ -293,26 +293,68 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
         e3 = (t3 < 0.06 ? t3 / 0.06 : Math.exp(-(t3 - 0.06) * 2.1)) * 0.36 + 0.10;
       }
 
-      // Jawari overtone bloom
-      const jBloom = curJawari * (0.65 + 0.35 * Math.sin(jLfo));
-      const h2 = jBloom * 0.42;
-      const h3 = jBloom * 0.28;
-      const h5 = jBloom * 0.14;
-
-      // 4-string quadrature components (with per-string phase offsets & X-Y quadrature skew)
+      // 4-string quadrature components using Chebyshev multiple-angle identities
+      // (8 base trig calls instead of 28, and exact factored X-Y quadrature skew)
       const q0 = p0 + curPO0;
       const q1 = p1 + curPO1;
       const q2 = p2 + curPO2;
       const q3 = p3;
 
-      const x0 = e0 * (Math.cos(q0) + h2 * Math.cos(2 * q0) + h3 * Math.cos(3 * q0));
-      const y0 = e0 * (Math.sin(q0 + curXySkew) + h2 * Math.sin(2 * q0 + curXySkew) + h3 * Math.sin(3 * q0 + curXySkew));
-      const x1 = e1 * (Math.cos(q1) + h2 * Math.cos(2 * q1) + h5 * Math.cos(5 * q1));
-      const y1 = e1 * (Math.sin(q1 + curXySkew) + h2 * Math.sin(2 * q1 + curXySkew) + h5 * Math.sin(5 * q1 + curXySkew));
-      const x2 = e2 * (Math.cos(q2) - h2 * Math.cos(2 * q2) + h3 * Math.cos(3 * q2));
-      const y2 = e2 * (Math.sin(q2 + curXySkew) - h2 * Math.sin(2 * q2 + curXySkew) + h3 * Math.sin(3 * q2 + curXySkew));
-      const x3 = e3 * (Math.cos(q3) + h2 * Math.cos(2 * q3) + h3 * Math.cos(3 * q3) + h5 * Math.cos(5 * q3));
-      const y3 = e3 * (Math.sin(q3 + curXySkew) + h2 * Math.sin(2 * q3 + curXySkew) + h3 * Math.sin(3 * q3 + curXySkew) + h5 * Math.sin(5 * q3 + curXySkew));
+      const c0 = Math.cos(q0), s0 = Math.sin(q0);
+      const c1 = Math.cos(q1), s1 = Math.sin(q1);
+      const c2 = Math.cos(q2), s2 = Math.sin(q2);
+      const c3 = Math.cos(q3), s3 = Math.sin(q3);
+
+      let x0, y0u, x1, y1u, x2, y2u, x3, y3u;
+
+      if (curJawari > 1e-4) {
+        const jBloom = curJawari * (0.65 + 0.35 * Math.sin(jLfo));
+        const h2 = jBloom * 0.42;
+        const h3 = jBloom * 0.28;
+        const h5 = jBloom * 0.14;
+
+        // String 0: 1x, 2x, 3x
+        const c0_2 = 2 * c0 * c0 - 1, s0_2 = 2 * s0 * c0;
+        const c0_3 = c0 * c0_2 - s0 * s0_2, s0_3 = s0 * c0_2 + c0 * s0_2;
+        x0 = e0 * (c0 + h2 * c0_2 + h3 * c0_3);
+        y0u = e0 * (s0 + h2 * s0_2 + h3 * s0_3);
+
+        // String 1: 1x, 2x, 5x
+        const c1_2 = 2 * c1 * c1 - 1, s1_2 = 2 * s1 * c1;
+        const c1_3 = c1 * c1_2 - s1 * s1_2, s1_3 = s1 * c1_2 + c1 * s1_2;
+        const c1_5 = c1_3 * c1_2 - s1_3 * s1_2, s1_5 = s1_3 * c1_2 + c1_3 * s1_2;
+        x1 = e1 * (c1 + h2 * c1_2 + h5 * c1_5);
+        y1u = e1 * (s1 + h2 * s1_2 + h5 * s1_5);
+
+        // String 2: 1x, -2x, 3x
+        const c2_2 = 2 * c2 * c2 - 1, s2_2 = 2 * s2 * c2;
+        const c2_3 = c2 * c2_2 - s2 * s2_2, s2_3 = s2 * c2_2 + c2 * s2_2;
+        x2 = e2 * (c2 - h2 * c2_2 + h3 * c2_3);
+        y2u = e2 * (s2 - h2 * s2_2 + h3 * s2_3);
+
+        // String 3: 1x, 2x, 3x, 5x
+        const c3_2 = 2 * c3 * c3 - 1, s3_2 = 2 * s3 * c3;
+        const c3_3 = c3 * c3_2 - s3 * s3_2, s3_3 = s3 * c3_2 + c3 * s3_2;
+        const c3_5 = c3_3 * c3_2 - s3_3 * s3_2, s3_5 = s3_3 * c3_2 + c3_3 * s3_2;
+        x3 = e3 * (c3 + h2 * c3_2 + h3 * c3_3 + h5 * c3_5);
+        y3u = e3 * (s3 + h2 * s3_2 + h3 * s3_3 + h5 * s3_5);
+      } else {
+        x0 = e0 * c0; y0u = e0 * s0;
+        x1 = e1 * c1; y1u = e1 * s1;
+        x2 = e2 * c2; y2u = e2 * s2;
+        x3 = e3 * c3; y3u = e3 * s3;
+      }
+
+      // Apply exact quadrature X-Y skew: sin(A + skew) = sin(A)*cos(skew) + cos(A)*sin(skew)
+      let y0 = y0u, y1 = y1u, y2 = y2u, y3 = y3u;
+      if (curXySkew > 1e-6 || curXySkew < -1e-6) {
+        const skC = Math.cos(curXySkew);
+        const skS = Math.sin(curXySkew);
+        y0 = y0u * skC + x0 * skS;
+        y1 = y1u * skC + x1 * skS;
+        y2 = y2u * skC + x2 * skS;
+        y3 = y3u * skC + x3 * skS;
+      }
 
       // 1. Counter-Spin chirality (curCounterSpin: +1 = cardioid, -1 = starburst hypotrochoid)
       const qX = x0 + x1 + x2 + x3;

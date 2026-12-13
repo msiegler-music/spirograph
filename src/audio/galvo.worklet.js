@@ -24,6 +24,11 @@ class GalvoScannerProcessor extends AudioWorkletProcessor {
     this.pathLen = defaultLen;
     this.cornerDwell = 0;     // Extra dwell points at sharp vertices (0..12)
 
+    // Pre-allocated scratch buffers for zero-GC rebuildDwellPath()
+    this.extrasBuf = new Uint8Array(1024);
+    this.dwellBufX = new Float32Array(4096);
+    this.dwellBufY = new Float32Array(4096);
+
     // Scanner state
     this.scanPos = 0;
     this.curX = 0;
@@ -97,8 +102,11 @@ class GalvoScannerProcessor extends AudioWorkletProcessor {
       return;
     }
 
-    // First pass: count extra dwell points
-    const extras = new Uint8Array(n);
+    // Ensure reusable scratch capacity (zero allocations in steady state)
+    if (n > this.extrasBuf.length) {
+      this.extrasBuf = new Uint8Array(n * 2);
+    }
+    const extras = this.extrasBuf;
     let total = n;
     for (let i = 0; i < n; i++) {
       const iPrev = i === 0 ? n - 1 : i - 1;
@@ -107,21 +115,26 @@ class GalvoScannerProcessor extends AudioWorkletProcessor {
       const v1y = ry[i] - ry[iPrev];
       const v2x = rx[iNext] - rx[i];
       const v2y = ry[iNext] - ry[i];
-      const m1 = Math.hypot(v1x, v1y);
-      const m2 = Math.hypot(v2x, v2y);
-      if (m1 > 1e-5 && m2 > 1e-5) {
-        const dot = (v1x * v2x + v1y * v2y) / (m1 * m2);
+      const m1Sq = v1x * v1x + v1y * v1y;
+      const m2Sq = v2x * v2x + v2y * v2y;
+      let ex = 0;
+      if (m1Sq > 1e-10 && m2Sq > 1e-10) {
+        const dot = (v1x * v2x + v1y * v2y) / Math.sqrt(m1Sq * m2Sq);
         if (dot < 0.7) {
-          // Sharpness in (0.15..1.0]: 90 deg -> 0.5x dwell, 180 deg reversal -> 1.0x dwell
-          const extra = Math.max(1, Math.round(dwell * (1 - dot) * 0.5));
-          extras[i] = extra;
-          total += extra;
+          ex = Math.max(1, Math.round(dwell * (1 - dot) * 0.5));
+          total += ex;
         }
       }
+      extras[i] = ex;
     }
 
-    const outX = new Float32Array(total);
-    const outY = new Float32Array(total);
+    if (total > this.dwellBufX.length) {
+      const nextCap = total * 2;
+      this.dwellBufX = new Float32Array(nextCap);
+      this.dwellBufY = new Float32Array(nextCap);
+    }
+    const outX = this.dwellBufX;
+    const outY = this.dwellBufY;
     let k = 0;
     for (let i = 0; i < n; i++) {
       const x = rx[i];
@@ -200,30 +213,44 @@ class GalvoScannerProcessor extends AudioWorkletProcessor {
     let breathPhase = this.breathPhase;
     let shimmerPhase = this.shimmerPhase;
 
+    // Complex per-sample rotors (eliminates per-sample Math.sin/Math.cos inside loop)
+    let cosA = Math.cos(spinAngle);
+    let sinA = Math.sin(spinAngle);
+    const dSpinC = Math.cos(spinStep);
+    const dSpinS = Math.sin(spinStep);
+
+    let bCos = Math.cos(breathPhase);
+    let bSin = Math.sin(breathPhase);
+    const dBreathC = Math.cos(breathStep);
+    const dBreathS = Math.sin(breathStep);
+
     for (let i = 0; i < frames; i++) {
       // Linear interpolation along the vector path
       const idx0 = scanPos | 0;
       const frac = scanPos - idx0;
       const idx1 = idx0 + 1 < pathLen ? idx0 + 1 : 0;
 
-      let tx = pathX[idx0] + (pathX[idx1] - pathX[idx0]) * frac;
-      let ty = pathY[idx0] + (pathY[idx1] - pathY[idx0]) * frac;
+      const tx = pathX[idx0] + (pathX[idx1] - pathX[idx0]) * frac;
+      const ty = pathY[idx0] + (pathY[idx1] - pathY[idx0]) * frac;
 
-      // Advance modulators
-      spinAngle += spinStep;
-      breathPhase += breathStep;
-      shimmerPhase += shimmerStep;
+      // Step complex rotors (exact rotation, zero trig calls)
+      const nextCosA = cosA * dSpinC - sinA * dSpinS;
+      sinA = sinA * dSpinC + cosA * dSpinS;
+      cosA = nextCosA;
+
+      const nextBCos = bCos * dBreathC - bSin * dBreathS;
+      bSin = bSin * dBreathC + bCos * dBreathS;
+      bCos = nextBCos;
 
       // Breathing scale + optional harmonic shimmer (with smooth gain fade)
       curGain += gainAlpha * (tgtGain - curGain);
-      let scale = curGain * (1 + Math.sin(breathPhase) * breathDepth);
+      let scale = curGain * (1 + bSin * breathDepth);
       if (shimmerAmt > 0) {
+        shimmerPhase += shimmerStep;
         scale *= 1 + Math.sin(shimmerPhase) * shimmerAmt;
       }
 
       // 2D rotation
-      const cosA = Math.cos(spinAngle);
-      const sinA = Math.sin(spinAngle);
       let rx = (tx * cosA - ty * sinA) * scale * invX;
       let ry = (tx * sinA + ty * cosA) * scale * invY;
       if (swapXY) {
@@ -272,8 +299,8 @@ class GalvoScannerProcessor extends AudioWorkletProcessor {
     this.velX = velX;
     this.velY = velY;
     this.curGain = curGain;
-    this.spinAngle = spinAngle % twoPi;
-    this.breathPhase = breathPhase % twoPi;
+    this.spinAngle = (spinAngle + spinStep * frames) % twoPi;
+    this.breathPhase = (breathPhase + breathStep * frames) % twoPi;
     this.shimmerPhase = shimmerPhase % twoPi;
 
     return true;

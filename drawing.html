@@ -219,11 +219,15 @@
   </aside>
 
   <script type="module">
-    import { loadRigPolarity, saveRigPolarity } from './src/ui/sharedPolarity.js';
+    import {
+      createEqChain,
+      bindEqControls,
+      bindPolarityControls,
+      initPatchManager,
+    } from './src/ui/suiteCommon.js';
 
     const canvas = document.getElementById('galvo-canvas');
     const ctx = canvas.getContext('2d');
-    const rigPol = loadRigPolarity();
 
     const state = {
       mode: 'torus',
@@ -244,9 +248,9 @@
       galvoCutoff: 600,
       cornerDwell: 0,
       persistence: 140,
-      invertX: rigPol.invertX,
-      invertY: rigPol.invertY,
-      swapXY: rigPol.swapXY,
+      invertX: false,
+      invertY: false,
+      swapXY: false,
     };
 
     const MODE_HINTS = {
@@ -279,13 +283,12 @@
     let strokes = [];
     let activeStroke = null;
 
-    // Active path buffers (Float32Array)
+    // Active path buffers (Float32Array) & dirty flag
     let pathX = new Float32Array(512);
     let pathY = new Float32Array(512);
+    let pathDirty = true;
 
     // AudioWorklet state
-    const EQ_FREQS = [500, 1000, 2000, 4000, 8000, 16000];
-    const eqSliders = Array.from(document.querySelectorAll('.eq-slider'));
     let audioCtx = null;
     let workletNode = null;
     let eqNodes = [];
@@ -934,20 +937,9 @@
             numberOfOutputs: 1,
             outputChannelCount: [2],
           });
-          eqNodes = EQ_FREQS.map((freq, idx) => {
-            const f = audioCtx.createBiquadFilter();
-            f.type = 'peaking';
-            f.frequency.value = freq;
-            f.Q.value = 1.41;
-            f.gain.value = Number(eqSliders[idx].value);
-            return f;
-          });
-          let prev = workletNode;
-          for (const eq of eqNodes) {
-            prev.connect(eq);
-            prev = eq;
-          }
-          prev.connect(audioCtx.destination);
+          eqNodes = createEqChain(audioCtx, eqCtrl.sliders);
+          workletNode.connect(eqNodes[0]);
+          eqNodes[eqNodes.length - 1].connect(audioCtx.destination);
           isAudioPlaying = true;
           audioBtn.textContent = 'Stop Audio';
           audioBtn.classList.add('live');
@@ -965,6 +957,7 @@
     modeBtns.forEach((btn) => {
       btn.addEventListener('click', () => {
         state.mode = btn.dataset.mode;
+        pathDirty = true;
         modeBtns.forEach((b) => b.classList.toggle('active', b === btn));
         modeHint.textContent = MODE_HINTS[state.mode] || '';
         if (state.mode === 'draw') {
@@ -984,6 +977,7 @@
       const update = () => {
         state[key] = Number(input.value);
         if (label) label.textContent = fmt(state[key]);
+        if (key === 'paramA' || key === 'paramB') pathDirty = true;
         pushParamsToWorklet();
         if (state.mode === 'draw' && key === 'symmetry') {
           const { x, y } = buildFreehandMandala();
@@ -1022,31 +1016,12 @@
       gainVal.textContent = '0.00';
       pushParamsToWorklet();
     });
-    document.getElementById('eq-reset-btn').addEventListener('click', () => {
-      eqSliders.forEach((s, idx) => {
-        s.value = '0';
-        const lbl = document.getElementById(`eq-val-${idx}`);
-        if (lbl) lbl.textContent = '0';
-        if (eqNodes[idx] && audioCtx) eqNodes[idx].gain.setTargetAtTime(0, audioCtx.currentTime, 0.01);
-      });
-    });
 
-    const invertXEl = document.getElementById('invert-x');
-    const invertYEl = document.getElementById('invert-y');
-    const swapXYEl = document.getElementById('swap-xy');
-    invertXEl.checked = state.invertX;
-    invertYEl.checked = state.invertY;
-    swapXYEl.checked = state.swapXY;
-    const onPolarityChange = () => {
-      state.invertX = invertXEl.checked;
-      state.invertY = invertYEl.checked;
-      state.swapXY = swapXYEl.checked;
-      saveRigPolarity(state);
-      pushParamsToWorklet();
-    };
-    invertXEl.addEventListener('change', onPolarityChange);
-    invertYEl.addEventListener('change', onPolarityChange);
-    swapXYEl.addEventListener('change', onPolarityChange);
+    bindPolarityControls(state, pushParamsToWorklet);
+    const eqCtrl = bindEqControls({
+      getNodes: () => eqNodes,
+      getCtx: () => audioCtx,
+    });
 
     const slowModeCheck = document.getElementById('slow-mode');
     const slowHzInput = document.getElementById('slow-hz');
@@ -1070,17 +1045,6 @@
     bindRange('corner-dwell', 'cornerDwell', (v) => String(v));
     bindRange('persistence', 'persistence', (v) => `${v}ms`);
 
-    eqSliders.forEach((slider, idx) => {
-      slider.addEventListener('input', () => {
-        const val = Number(slider.value);
-        const lbl = document.getElementById(`eq-val-${idx}`);
-        if (lbl) lbl.textContent = String(val);
-        if (eqNodes[idx] && audioCtx) {
-          eqNodes[idx].gain.setTargetAtTime(val, audioCtx.currentTime, 0.01);
-        }
-      });
-    });
-
     document.getElementById('clear-draw').addEventListener('click', () => {
       strokes = [];
       if (state.mode === 'draw') {
@@ -1097,7 +1061,6 @@
     });
 
     // --- Named Patches (localStorage) ---
-    const PATCH_KEY = 'galvo_drawing_patches_v1';
     const DEFAULT_PATCHES = {
       'Silky Torus Knot': {
         mode: 'torus', paramA: 3, paramB: 5, morphSpeed: 0.55, symmetry: 6,
@@ -1119,36 +1082,6 @@
       },
     };
 
-    const patchNameInput = document.getElementById('patch-name');
-    const patchListSelect = document.getElementById('patch-list');
-    const patchStatus = document.getElementById('patch-status');
-
-    function getPatches() {
-      try {
-        const raw = localStorage.getItem(PATCH_KEY);
-        const parsed = raw ? JSON.parse(raw) : null;
-        if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) return parsed;
-      } catch {}
-      return structuredClone(DEFAULT_PATCHES);
-    }
-
-    function setPatches(p) {
-      try { localStorage.setItem(PATCH_KEY, JSON.stringify(p)); } catch {}
-    }
-
-    function refreshPatchList(selected = '') {
-      const patches = getPatches();
-      const names = Object.keys(patches).sort((a, b) => a.localeCompare(b));
-      patchListSelect.innerHTML = '';
-      for (const name of names) {
-        const opt = document.createElement('option');
-        opt.value = name;
-        opt.textContent = name;
-        if (name === selected) opt.selected = true;
-        patchListSelect.appendChild(opt);
-      }
-    }
-
     function setSlider(id, val, fmt) {
       const inp = document.getElementById(id);
       const lbl = document.getElementById(`${id}-val`);
@@ -1156,101 +1089,91 @@
       if (lbl) lbl.textContent = fmt(val);
     }
 
-    function applyPatch(p) {
-      Object.assign(state, {
-        mode: p.mode ?? state.mode,
-        paramA: p.paramA ?? state.paramA,
-        paramB: p.paramB ?? state.paramB,
-        morphSpeed: p.morphSpeed ?? state.morphSpeed,
-        symmetry: p.symmetry ?? state.symmetry,
-        spinSpeed: p.spinSpeed ?? state.spinSpeed,
-        breathDepth: p.breathDepth ?? state.breathDepth,
-        shimmerAmt: p.shimmerAmt ?? state.shimmerAmt,
-        shimmerFreq: p.shimmerFreq ?? state.shimmerFreq,
-        scanHz: p.scanHz ?? state.scanHz,
-        slowMode: p.slowMode ?? state.slowMode,
-        slowHz: p.slowHz ?? state.slowHz,
-        slewLimit: p.slewLimit ?? state.slewLimit,
-        galvoCutoff: p.galvoCutoff ?? state.galvoCutoff,
-        cornerDwell: p.cornerDwell ?? state.cornerDwell,
-      });
-
-      modeBtns.forEach((b) => b.classList.toggle('active', b.dataset.mode === state.mode));
-      modeHint.textContent = MODE_HINTS[state.mode] || '';
-      slowModeCheck.checked = state.slowMode;
-
-      setSlider('param-a', state.paramA, (v) => String(v));
-      setSlider('param-b', state.paramB, (v) => String(v));
-      setSlider('morph-speed', state.morphSpeed, (v) => v.toFixed(2));
-      setSlider('symmetry', state.symmetry, (v) => `${v}x`);
-      setSlider('spin-speed', state.spinSpeed, (v) => v.toFixed(2));
-      setSlider('breath-depth', state.breathDepth, (v) => v.toFixed(2));
-      setSlider('shimmer-amt', state.shimmerAmt, (v) => v.toFixed(2));
-      setSlider('shimmer-freq', state.shimmerFreq, (v) => String(v));
-      setSlider('scan-hz', state.scanHz, (v) => `${v}Hz`);
-      setSlider('slow-hz', state.slowHz, (v) => `${v.toFixed(2)}Hz`);
-      setSlider('slew-limit', state.slewLimit, (v) => v.toFixed(4));
-      setSlider('galvo-lpf', state.galvoCutoff, (v) => `${v}Hz`);
-      setSlider('corner-dwell', state.cornerDwell, (v) => String(v));
-
-      if (Array.isArray(p.eq)) {
-        eqSliders.forEach((s, idx) => {
-          const val = p.eq[idx] ?? 0;
-          s.value = String(val);
-          const lbl = document.getElementById(`eq-val-${idx}`);
-          if (lbl) lbl.textContent = String(val);
-          if (eqNodes[idx] && audioCtx) {
-            eqNodes[idx].gain.setTargetAtTime(val, audioCtx.currentTime, 0.01);
-          }
-        });
-      }
-      if (state.mode === 'draw') {
-        const { x, y } = buildFreehandMandala();
-        pushPathToWorklet(x, y);
-      } else if (state.mode === 'calibrate') {
-        const { x, y } = generateCalibrationPattern();
-        pushPathToWorklet(x, y);
-      }
-      pushParamsToWorklet();
-    }
-
-    function savePatch() {
-      const name = patchNameInput.value.trim();
-      if (!name) { patchStatus.textContent = 'Enter a patch name first'; return; }
-      const patches = getPatches();
-      patches[name] = {
+    initPatchManager({
+      storageKey: 'galvo_drawing_patches_v1',
+      defaultPatches: DEFAULT_PATCHES,
+      capturePatch: () => ({
         mode: state.mode, paramA: state.paramA, paramB: state.paramB, morphSpeed: state.morphSpeed,
         symmetry: state.symmetry, spinSpeed: state.spinSpeed, breathDepth: state.breathDepth,
         shimmerAmt: state.shimmerAmt, shimmerFreq: state.shimmerFreq, scanHz: state.scanHz,
         slowMode: state.slowMode, slowHz: state.slowHz, slewLimit: state.slewLimit,
         galvoCutoff: state.galvoCutoff, cornerDwell: state.cornerDwell,
-        eq: eqSliders.map((s) => Number(s.value)),
-      };
-      setPatches(patches);
-      refreshPatchList(name);
-      patchStatus.textContent = `Saved "${name}"`;
-    }
+        eq: eqCtrl.getValues(),
+      }),
+      applyPatch: (p) => {
+        Object.assign(state, {
+          mode: p.mode ?? state.mode,
+          paramA: p.paramA ?? state.paramA,
+          paramB: p.paramB ?? state.paramB,
+          morphSpeed: p.morphSpeed ?? state.morphSpeed,
+          symmetry: p.symmetry ?? state.symmetry,
+          spinSpeed: p.spinSpeed ?? state.spinSpeed,
+          breathDepth: p.breathDepth ?? state.breathDepth,
+          shimmerAmt: p.shimmerAmt ?? state.shimmerAmt,
+          shimmerFreq: p.shimmerFreq ?? state.shimmerFreq,
+          scanHz: p.scanHz ?? state.scanHz,
+          slowMode: p.slowMode ?? state.slowMode,
+          slowHz: p.slowHz ?? state.slowHz,
+          slewLimit: p.slewLimit ?? state.slewLimit,
+          galvoCutoff: p.galvoCutoff ?? state.galvoCutoff,
+          cornerDwell: p.cornerDwell ?? state.cornerDwell,
+        });
 
-    document.getElementById('patch-save').addEventListener('click', savePatch);
-    patchNameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') savePatch(); });
-    document.getElementById('patch-load').addEventListener('click', () => {
-      const name = patchListSelect.value;
-      const patches = getPatches();
-      if (!name || !patches[name]) return;
-      applyPatch(patches[name]);
-      patchNameInput.value = name;
-      patchStatus.textContent = `Loaded "${name}"`;
+        pathDirty = true;
+        modeBtns.forEach((b) => b.classList.toggle('active', b.dataset.mode === state.mode));
+        modeHint.textContent = MODE_HINTS[state.mode] || '';
+        slowModeCheck.checked = state.slowMode;
+
+        setSlider('param-a', state.paramA, (v) => String(v));
+        setSlider('param-b', state.paramB, (v) => String(v));
+        setSlider('morph-speed', state.morphSpeed, (v) => v.toFixed(2));
+        setSlider('symmetry', state.symmetry, (v) => `${v}x`);
+        setSlider('spin-speed', state.spinSpeed, (v) => v.toFixed(2));
+        setSlider('breath-depth', state.breathDepth, (v) => v.toFixed(2));
+        setSlider('shimmer-amt', state.shimmerAmt, (v) => v.toFixed(2));
+        setSlider('shimmer-freq', state.shimmerFreq, (v) => String(v));
+        setSlider('scan-hz', state.scanHz, (v) => `${v}Hz`);
+        setSlider('slow-hz', state.slowHz, (v) => `${v.toFixed(2)}Hz`);
+        setSlider('slew-limit', state.slewLimit, (v) => v.toFixed(4));
+        setSlider('galvo-lpf', state.galvoCutoff, (v) => `${v}Hz`);
+        setSlider('corner-dwell', state.cornerDwell, (v) => String(v));
+
+        if (Array.isArray(p.eq)) eqCtrl.setValues(p.eq);
+        if (state.mode === 'draw') {
+          const { x, y } = buildFreehandMandala();
+          pushPathToWorklet(x, y);
+        } else if (state.mode === 'calibrate') {
+          const { x, y } = generateCalibrationPattern();
+          pushPathToWorklet(x, y);
+        }
+        pushParamsToWorklet();
+      },
     });
-    document.getElementById('patch-delete').addEventListener('click', () => {
-      const name = patchListSelect.value;
-      const patches = getPatches();
-      if (!name || !patches[name]) return;
-      delete patches[name];
-      setPatches(patches);
-      refreshPatchList();
-      patchStatus.textContent = `Deleted "${name}"`;
-    });
-    refreshPatchList();
+
+    // Procedural mode dispatch table (replaces 21-branch if/else chain)
+    const PROCEDURAL_GENERATORS = {
+      torus: (a, b, t) => generateTorusKnot(a, b, t),
+      cube: (a, _b, t) => generate3DCube(t, a),
+      octahedron: (a, _b, t) => generate3DOctahedron(t, a),
+      tetra: (a, _b, t) => generate3DTetrahedron(t, a),
+      bipyramid: (a, b, t) => generate3DBipyramid(a, b, t),
+      septopert: (a, b, t) => generateSeptopert(a, b, t),
+      maurer: (a, b, t) => generateMaurerRose(a, b, t),
+      vortex: (a, b, t) => generateVortex(a, b, t),
+      harmonograph: (a, b, t) => generateHarmonograph(a, b, t),
+      ufo: (_a, _b, t) => generateUFO(t),
+      mushroom: (_a, _b, t) => generateMushroom(t),
+      smiley: (_a, _b, t) => generateSmiley(t),
+      rocket: (_a, _b, t) => generateRocket(t),
+      cat: (_a, _b, t) => generateCat(t),
+      ecg: (_a, _b, t) => generateECG(t),
+      dna: (a, b, t) => generateDNA(a, b, t),
+      saturn: (a, b, t) => generateSaturn(a, b, t),
+      tunnel: (a, b, t) => generateTunnel(a, b, t),
+      mobius: (a, b, t) => generateMobius(a, b, t),
+      lorenz: (a, b, t) => generateLorenz(a, b, t),
+      galaxy: (a, b, t) => generateGalaxy(a, b, t),
+    };
 
     // --- Main Animation Loop ---
     function frame(now) {
@@ -1258,74 +1181,17 @@
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
 
-      morphTime += dt * state.morphSpeed;
+      const morphAdv = dt * state.morphSpeed;
+      morphTime += morphAdv;
       spinAngle += dt * state.spinSpeed;
       breathPhase += dt * 0.45 * Math.PI * 2;
 
-      // Update procedural path each frame
-      if (state.mode === 'torus') {
-        const p = generateTorusKnot(state.paramA, state.paramB, morphTime);
+      // Only regenerate & postMessage path when morphing is active or parameters changed
+      const gen = PROCEDURAL_GENERATORS[state.mode];
+      if (gen && (pathDirty || morphAdv !== 0)) {
+        const p = gen(state.paramA, state.paramB, morphTime);
         pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'cube') {
-        const p = generate3DCube(morphTime, state.paramA);
-        pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'octahedron') {
-        const p = generate3DOctahedron(morphTime, state.paramA);
-        pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'tetra') {
-        const p = generate3DTetrahedron(morphTime, state.paramA);
-        pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'bipyramid') {
-        const p = generate3DBipyramid(state.paramA, state.paramB, morphTime);
-        pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'septopert') {
-        const p = generateSeptopert(state.paramA, state.paramB, morphTime);
-        pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'maurer') {
-        const p = generateMaurerRose(state.paramA, state.paramB, morphTime);
-        pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'vortex') {
-        const p = generateVortex(state.paramA, state.paramB, morphTime);
-        pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'harmonograph') {
-        const p = generateHarmonograph(state.paramA, state.paramB, morphTime);
-        pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'ufo') {
-        const p = generateUFO(morphTime);
-        pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'mushroom') {
-        const p = generateMushroom(morphTime);
-        pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'smiley') {
-        const p = generateSmiley(morphTime);
-        pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'rocket') {
-        const p = generateRocket(morphTime);
-        pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'cat') {
-        const p = generateCat(morphTime);
-        pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'ecg') {
-        const p = generateECG(morphTime);
-        pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'dna') {
-        const p = generateDNA(state.paramA, state.paramB, morphTime);
-        pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'saturn') {
-        const p = generateSaturn(state.paramA, state.paramB, morphTime);
-        pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'tunnel') {
-        const p = generateTunnel(state.paramA, state.paramB, morphTime);
-        pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'mobius') {
-        const p = generateMobius(state.paramA, state.paramB, morphTime);
-        pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'lorenz') {
-        const p = generateLorenz(state.paramA, state.paramB, morphTime);
-        pushPathToWorklet(p.x, p.y);
-      } else if (state.mode === 'galaxy') {
-        const p = generateGalaxy(state.paramA, state.paramB, morphTime);
-        pushPathToWorklet(p.x, p.y);
+        pathDirty = false;
       }
 
       // Persistence trail fade
@@ -1342,8 +1208,10 @@
       const sinA = isCal ? 0 : Math.sin(spinAngle);
       const invX = state.invertX ? -1 : 1;
       const invY = state.invertY ? -1 : 1;
+      const swap = state.swapXY;
       const baseScale = isCal ? state.gain : state.gain * (1 + Math.sin(breathPhase) * state.breathDepth);
       const slewVisual = state.slewLimit * 3.5;
+      const slewVisualSq = slewVisual * slewVisual;
 
       ctx.strokeStyle = '#38ff7a';
       ctx.lineWidth = 1.6;
@@ -1387,16 +1255,18 @@
           if (state.shimmerAmt > 0) {
             s *= 1 + Math.sin((i / len) * state.shimmerFreq * Math.PI * 2 + morphTime * 4) * state.shimmerAmt;
           }
-          const tx = (pathX[idx] * cosA - pathY[idx] * sinA) * s * invX;
-          const ty = (pathX[idx] * sinA + pathY[idx] * cosA) * s * invY;
+          let tx = (pathX[idx] * cosA - pathY[idx] * sinA) * s * invX;
+          let ty = (pathX[idx] * sinA + pathY[idx] * cosA) * s * invY;
+          if (swap) { const tmp = tx; tx = ty; ty = tmp; }
 
-          // Visual slew preview
+          // Visual slew preview (squared-distance test avoids 420 Math.hypot calls/frame)
           const dx = tx - previewX;
           const dy = ty - previewY;
-          const dist = Math.hypot(dx, dy);
-          if (dist > slewVisual) {
-            previewX += (dx / dist) * slewVisual;
-            previewY += (dy / dist) * slewVisual;
+          const distSq = dx * dx + dy * dy;
+          if (distSq > slewVisualSq) {
+            const factor = slewVisual / Math.sqrt(distSq);
+            previewX += dx * factor;
+            previewY += dy * factor;
           } else {
             previewX = tx;
             previewY = ty;

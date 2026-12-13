@@ -117,6 +117,30 @@ class TestHypotrochoidMath(unittest.TestCase):
         self.assertEqual(header[36:40], b"data")
         self.assertEqual(total_bytes, 44 + 220500 * 4)
 
+    def test_chebyshev_jawari_and_skew_equivalence(self):
+        # Verify Chebyshev 2x, 3x, 5x + factored X-Y skew matches direct sin/cos to < 1e-12
+        for q in [0.0, 0.37, 1.85, 4.12]:
+            for skew in [-0.45, 0.0, 0.62]:
+                h2, h3, h5 = 0.25, 0.17, 0.09
+                direct_x = math.cos(q) + h2 * math.cos(2 * q) + h3 * math.cos(3 * q) + h5 * math.cos(5 * q)
+                direct_y = (
+                    math.sin(q + skew)
+                    + h2 * math.sin(2 * q + skew)
+                    + h3 * math.sin(3 * q + skew)
+                    + h5 * math.sin(5 * q + skew)
+                )
+
+                c, s = math.cos(q), math.sin(q)
+                c2, s2 = 2 * c * c - 1, 2 * s * c
+                c3, s3 = c * c2 - s * s2, s * c2 + c * s2
+                c5, s5 = c3 * c2 - s3 * s2, s3 * c2 + c3 * s2
+                fast_x = c + h2 * c2 + h3 * c3 + h5 * c5
+                fast_yu = s + h2 * s2 + h3 * s3 + h5 * s5
+                fast_y = fast_yu * math.cos(skew) + fast_x * math.sin(skew)
+
+                self.assertAlmostEqual(direct_x, fast_x, places=12)
+                self.assertAlmostEqual(direct_y, fast_y, places=12)
+
     def test_project_structure_and_no_script_processor(self):
         endpoints = ["index.html", "quad-1.html", "drawing.html", "drone.html"]
         required = [
@@ -134,6 +158,7 @@ class TestHypotrochoidMath(unittest.TestCase):
             "src/visuals/spectrumRenderer.js",
             "src/ui/controls.js",
             "src/ui/sharedPolarity.js",
+            "src/ui/suiteCommon.js",
             "src/styles/hud.css",
             "src/styles/main.css",
         ]

@@ -139,43 +139,57 @@ class QuadratureMatrixProcessor extends AudioWorkletProcessor {
     const lfoF2Semi = this.lfoF2Semi;
     const lfoF2Phase = this.lfoF2Phase;
     const lfoK = this.lfoK;
+    const anyLfo = lfoF1Semi || lfoF1Phase || lfoF2Semi || lfoF2Phase || lfoK;
+
+    // Hoist base frequencies & base phases out of the sample loop
+    const baseStep1 = 440 * Math.pow(2, (f1MidiBase + f1Semi * 0.01 - 69) / 12) * twoPi * dt;
+    const baseStep2 = 440 * Math.pow(2, (f2MidiBase + f2Semi * 0.01 - 69) / 12) * twoPi * dt;
+    const basePo1 = f1PhaseDeg * degToRad;
+    const basePo2 = f2PhaseDeg * degToRad;
 
     const mXSin1 = this.mXSin1, mXCos1 = this.mXCos1, mXSin2 = this.mXSin2, mXCos2 = this.mXCos2;
     const mYSin1 = this.mYSin1, mYCos1 = this.mYCos1, mYSin2 = this.mYSin2, mYCos2 = this.mYCos2;
-    const invX = this.invertX;
-    const invY = this.invertY;
+    const invX = this.invertX * 0.5;
+    const invY = this.invertY * 0.5;
     const swapXY = this.swapXY;
 
     for (let i = 0; i < frames; i++) {
-      lfoPhase += lfoStep;
-      if (lfoPhase >= 1) lfoPhase -= 1;
-
-      let lfoRaw = 0;
-      if (lfoWave === WAVE_SINE) {
-        lfoRaw = Math.sin(lfoPhase * twoPi);
-      } else if (lfoWave === WAVE_SQUARE) {
-        lfoRaw = lfoPhase < 0.5 ? 1 : -1;
-      } else if (lfoWave === WAVE_TRIANGLE) {
-        lfoRaw = lfoPhase < 0.25 ? lfoPhase * 4 : lfoPhase < 0.75 ? 2 - lfoPhase * 4 : lfoPhase * 4 - 4;
-      } else if (lfoWave === WAVE_SAWTOOTH) {
-        lfoRaw = 1 - 2 * lfoPhase;
+      let lfoVal = 0;
+      if (anyLfo) {
+        lfoPhase += lfoStep;
+        if (lfoPhase >= 1) lfoPhase -= 1;
+        let lfoRaw = 0;
+        if (lfoWave === WAVE_SINE) {
+          lfoRaw = Math.sin(lfoPhase * twoPi);
+        } else if (lfoWave === WAVE_SQUARE) {
+          lfoRaw = lfoPhase < 0.5 ? 1 : -1;
+        } else if (lfoWave === WAVE_TRIANGLE) {
+          lfoRaw = lfoPhase < 0.25 ? lfoPhase * 4 : lfoPhase < 0.75 ? 2 - lfoPhase * 4 : lfoPhase * 4 - 4;
+        } else if (lfoWave === WAVE_SAWTOOTH) {
+          lfoRaw = 1 - 2 * lfoPhase;
+        }
+        lfoVal = lfoRaw * lfoDepth;
+      } else {
+        lfoPhase += lfoStep;
+        if (lfoPhase >= 1) lfoPhase -= 1;
       }
-      const lfoVal = lfoRaw * lfoDepth;
 
-      const s1 = (f1Semi + (lfoF1Semi ? lfoVal : 0)) * 0.01;
-      const s2 = (f2Semi + (lfoF2Semi ? lfoVal : 0)) * 0.01;
-      const f1 = 440 * Math.pow(2, (f1MidiBase + s1 - 69) / 12);
-      const f2 = 440 * Math.pow(2, (f2MidiBase + s2 - 69) / 12);
+      const step1 = lfoF1Semi
+        ? 440 * Math.pow(2, (f1MidiBase + (f1Semi + lfoVal) * 0.01 - 69) / 12) * twoPi * dt
+        : baseStep1;
+      const step2 = lfoF2Semi
+        ? 440 * Math.pow(2, (f2MidiBase + (f2Semi + lfoVal) * 0.01 - 69) / 12) * twoPi * dt
+        : baseStep2;
 
-      const po1 = (f1PhaseDeg + (lfoF1Phase ? lfoVal : 0)) * degToRad;
-      const po2 = (f2PhaseDeg + (lfoF2Phase ? lfoVal : 0)) * degToRad;
+      const po1 = lfoF1Phase ? basePo1 + lfoVal * degToRad : basePo1;
+      const po2 = lfoF2Phase ? basePo2 + lfoVal * degToRad : basePo2;
 
-      phase1 += f1 * twoPi * dt;
-      phase2 += f2 * twoPi * dt;
+      phase1 += step1;
+      phase2 += step2;
       if (phase1 > 1e8) phase1 %= twoPi;
       if (phase2 > 1e8) phase2 %= twoPi;
 
-      let tgtK = kBase + (lfoK ? lfoVal * 0.01 : 0);
+      let tgtK = lfoK ? kBase + lfoVal * 0.01 : kBase;
       if (tgtK < 0) tgtK = 0; else if (tgtK > 1) tgtK = 1;
       curK += smoothAlpha * (tgtK - curK);
 
@@ -196,8 +210,8 @@ class QuadratureMatrixProcessor extends AudioWorkletProcessor {
         sin2 * evalMap(mYSin2, curK) +
         cos2 * evalMap(mYCos2, curK);
 
-      let lx = x * 0.5 * invX;
-      let ry = y * 0.5 * invY;
+      let lx = x * invX;
+      let ry = y * invY;
       if (swapXY) {
         const tmp = lx;
         lx = ry;

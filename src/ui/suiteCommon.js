@@ -136,16 +136,17 @@ export function initPatchManager({
   const statusEl = document.getElementById('patch-status');
 
   function getPatches() {
+    const defaults = structuredClone(defaultPatches);
     try {
       const raw = localStorage.getItem(storageKey);
       const parsed = raw ? JSON.parse(raw) : null;
-      if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) {
-        return parsed;
+      if (parsed && typeof parsed === 'object') {
+        return { ...defaults, ...parsed };
       }
     } catch {
       // ignore storage errors
     }
-    return structuredClone(defaultPatches);
+    return defaults;
   }
 
   function setPatches(patches) {

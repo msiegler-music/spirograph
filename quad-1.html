@@ -516,8 +516,67 @@
             fadeInBtn.addEventListener('click', () => { params.vol.value = '0.85'; updateAllDisplays(); });
             fadeOutBtn.addEventListener('click', () => { params.vol.value = '0'; updateAllDisplays(); });
             bindPolarityControls(polarityState, updateAllDisplays);
+            const DEFAULT_QUAD_PATCHES = {
+                'Fifth Rosette (Default)': {
+                    params: {
+                        f1_note: '9', f1_oct: '2', f1_semi: '0', f1_phase: '0',
+                        f2_note: '4', f2_oct: '3', f2_semi: '0', f2_phase: '0',
+                        k: '50', lfo_wave: 'sine', lfo_rate: '0.5', lfo_depth: '10',
+                        lfo_f1_semi_enable: false, lfo_f1_phase_enable: false,
+                        lfo_f2_semi_enable: false, lfo_f2_phase_enable: false, lfo_k_enable: false,
+                    },
+                    mappings: {
+                        x_sin_1: 'k', x_cos_1: '0', x_sin_2: '0', x_cos_2: '1-k',
+                        y_sin_1: '0', y_cos_1: 'k', y_sin_2: 'k-1', y_cos_2: '0',
+                    },
+                    eq: [0, 0, 0, 0, 0, 0],
+                },
+                'Counter-Spin Pentagram': {
+                    params: {
+                        f1_note: '0', f1_oct: '2', f1_semi: '0', f1_phase: '0',
+                        f2_note: '0', f2_oct: '4', f2_semi: '4', f2_phase: '0',
+                        k: '62', lfo_wave: 'sine', lfo_rate: '0.22', lfo_depth: '18',
+                        lfo_f1_semi_enable: false, lfo_f1_phase_enable: false,
+                        lfo_f2_semi_enable: false, lfo_f2_phase_enable: true, lfo_k_enable: true,
+                    },
+                    mappings: {
+                        x_sin_1: 'k', x_cos_1: '0', x_sin_2: '1-k', x_cos_2: '0',
+                        y_sin_1: '0', y_cos_1: 'k', y_sin_2: '0', y_cos_2: 'k-1',
+                    },
+                    eq: [0, 0, -2, -4, -8, -12],
+                },
+                'Breathing Octave Knot': {
+                    params: {
+                        f1_note: '2', f1_oct: '2', f1_semi: '0', f1_phase: '45',
+                        f2_note: '9', f2_oct: '3', f2_semi: '2', f2_phase: '90',
+                        k: '50', lfo_wave: 'triangle', lfo_rate: '0.18', lfo_depth: '35',
+                        lfo_f1_semi_enable: false, lfo_f1_phase_enable: false,
+                        lfo_f2_semi_enable: false, lfo_f2_phase_enable: false, lfo_k_enable: true,
+                    },
+                    mappings: {
+                        x_sin_1: 'k', x_cos_1: '1-k', x_sin_2: '0', x_cos_2: '1-k',
+                        y_sin_1: 'k-1', y_cos_1: 'k', y_sin_2: '1-k', y_cos_2: '0',
+                    },
+                    eq: [0, -1, -3, -6, -10, -14],
+                },
+                'Phase-Swept Crown': {
+                    params: {
+                        f1_note: '7', f1_oct: '2', f1_semi: '0', f1_phase: '0',
+                        f2_note: '11', f2_oct: '3', f2_semi: '-3', f2_phase: '180',
+                        k: '42', lfo_wave: 'sine', lfo_rate: '0.35', lfo_depth: '45',
+                        lfo_f1_semi_enable: false, lfo_f1_phase_enable: true,
+                        lfo_f2_semi_enable: false, lfo_f2_phase_enable: true, lfo_k_enable: false,
+                    },
+                    mappings: {
+                        x_sin_1: '0', x_cos_1: 'k', x_sin_2: '1-k', x_cos_2: '0',
+                        y_sin_1: 'k', y_cos_1: '0', y_sin_2: '0', y_cos_2: '1-k',
+                    },
+                    eq: [0, 0, -2, -5, -9, -14],
+                },
+            };
             initPatchManager({
                 storageKey: 'quad_synth_patches_v1',
+                defaultPatches: DEFAULT_QUAD_PATCHES,
                 capturePatch: captureCurrentPatch,
                 applyPatch,
             });

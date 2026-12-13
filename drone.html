@@ -524,6 +524,41 @@
         counterSpin: -0.4, lissajous: 0.85, toroid: 0.35, autoMorph: true,
         phaseOff0: 30, phaseOff1: 90, phaseOff2: 150, xySkew: -20, eq: [0, 0, -2, -4, -8, -12],
       },
+      "Ravi's Alap (Darbari Sitar)": {
+        tuningIdx: 8, tonicHz: 58.3, detuneCents: 2.8, jawari: 0.78, sitarBite: 0.92, pluckMode: false, cycleHz: 0.20,
+        glideSec: 4.5, phaseTauSec: 4.0,
+        subOm: 0.40, taraf: 0.50, meendMix: 0.62, meendRatio: 1.2, autoMeend: true,
+        counterSpin: -0.75, lissajous: 0.12, toroid: 0.22, autoMorph: false,
+        phaseOff0: 0, phaseOff1: 90, phaseOff2: 180, xySkew: 14, eq: [0, 0, -1, -3, -6, -9],
+      },
+      'Buchla Jawari Acid': {
+        tuningIdx: 9, tonicHz: 98.0, detuneCents: 5.5, jawari: 0.88, sitarBite: 1.00, pluckMode: true, cycleHz: 0.42,
+        glideSec: 1.4, phaseTauSec: 2.2,
+        subOm: 0.30, taraf: 0.25, meendMix: 0.40, meendRatio: 1.75, autoMeend: true,
+        counterSpin: -0.55, lissajous: 0.20, toroid: 0.65, autoMorph: false,
+        phaseOff0: 60, phaseOff1: 120, phaseOff2: 240, xySkew: 35, eq: [0, 0, 0, -2, -4, -6],
+      },
+      'Warm Khula Harmonium': {
+        tuningIdx: 1, tonicHz: 61.7, detuneCents: 3.8, jawari: 0.55, sitarBite: 0.00, pluckMode: false, cycleHz: 0.20,
+        glideSec: 3.2, phaseTauSec: 3.5,
+        subOm: 0.60, taraf: 0.15, meendMix: 0.25, meendRatio: 1.33333, autoMeend: false,
+        counterSpin: 0.85, lissajous: 0.05, toroid: 0.10, autoMorph: false,
+        phaseOff0: 0, phaseOff1: 45, phaseOff2: 90, xySkew: 0, eq: [0, -2, -5, -9, -15, -22],
+      },
+      'Sunset Marwa Ribbon': {
+        tuningIdx: 7, tonicHz: 69.3, detuneCents: 4.2, jawari: 0.65, sitarBite: 0.65, pluckMode: true, cycleHz: 0.21,
+        glideSec: 3.8, phaseTauSec: 4.5,
+        subOm: 0.25, taraf: 0.45, meendMix: 0.48, meendRatio: 1.66667, autoMeend: true,
+        counterSpin: -0.25, lissajous: 0.70, toroid: 0.30, autoMorph: true,
+        phaseOff0: 0, phaseOff1: 120, phaseOff2: 240, xySkew: -28, eq: [0, -1, -3, -5, -8, -12],
+      },
+      'Taraf Crystal Mandala': {
+        tuningIdx: 4, tonicHz: 82.4, detuneCents: 1.2, jawari: 0.30, sitarBite: 0.75, pluckMode: false, cycleHz: 0.22,
+        glideSec: 3.0, phaseTauSec: 3.5,
+        subOm: 0.50, taraf: 0.85, meendMix: 0.0, meendRatio: 1.5, autoMeend: false,
+        counterSpin: -0.95, lissajous: 0.0, toroid: 0.25, autoMorph: false,
+        phaseOff0: 0, phaseOff1: 0, phaseOff2: 180, xySkew: 0, eq: [0, 0, 0, -2, -5, -8],
+      },
     };
 
     function setSlider(id, val, fmt) {
@@ -540,6 +575,7 @@
       capturePatch: () => ({
         tuningIdx: state.tuningIdx, tonicHz: state.tonicHz, detuneCents: state.detuneCents,
         jawari: state.jawari, sitarBite: state.sitarBite, pluckMode: state.pluckMode, cycleHz: state.cycleHz,
+        glideSec: state.glideSec, phaseTauSec: state.phaseTauSec,
         subOm: state.subOm, taraf: state.taraf, meendMix: state.meendMix,
         meendRatio: state.meendRatio, autoMeend: state.autoMeend,
         counterSpin: state.counterSpin, lissajous: state.lissajous, toroid: state.toroid,
@@ -556,6 +592,8 @@
           sitarBite: p.sitarBite ?? state.sitarBite,
           pluckMode: p.pluckMode ?? state.pluckMode,
           cycleHz: p.cycleHz ?? state.cycleHz,
+          glideSec: p.glideSec ?? state.glideSec,
+          phaseTauSec: p.phaseTauSec ?? state.phaseTauSec,
           subOm: p.subOm ?? state.subOm,
           taraf: p.taraf ?? state.taraf,
           meendMix: p.meendMix ?? state.meendMix,
@@ -581,6 +619,8 @@
         setSlider('jawari', state.jawari, (v) => v.toFixed(2));
         setSlider('sitar-bite', state.sitarBite, (v) => v.toFixed(2));
         setSlider('cycle-hz', state.cycleHz, (v) => `${v.toFixed(2)}Hz`);
+        setSlider('glide-sec', state.glideSec, (v) => `${v.toFixed(1)}s`);
+        setSlider('phase-tau', state.phaseTauSec, (v) => `${v.toFixed(1)}s`);
         setSlider('sub-om', state.subOm, (v) => v.toFixed(2));
         setSlider('taraf', state.taraf, (v) => v.toFixed(2));
         setSlider('meend-mix', state.meendMix, (v) => v.toFixed(2));

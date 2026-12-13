@@ -117,6 +117,9 @@ export class OscilloscopeRenderer {
     const ratio = diff / r;
     const norm = Math.abs(diff) + d || 1;
     const invNormScale = scale / norm;
+    const invX = state.invertX ? -1 : 1;
+    const invY = state.invertY ? -1 : 1;
+    const swapXY = Boolean(state.swapXY);
 
     const pointsToDraw = 360;
     const totalTheta = thetaPerSec * 2 * Math.PI * safeDt;
@@ -130,9 +133,10 @@ export class OscilloscopeRenderer {
     if (this.hasLastPoint) {
       ctx.moveTo(this.lastX, this.lastY);
     } else {
-      const startX = cx + (diff * Math.cos(theta) + d * Math.cos(theta * ratio)) * invNormScale;
-      const startY = cy + (diff * Math.sin(theta) - d * Math.sin(theta * ratio)) * invNormScale;
-      ctx.moveTo(startX, startY);
+      let sx = (diff * Math.cos(theta) + d * Math.cos(theta * ratio)) * invX;
+      let sy = (diff * Math.sin(theta) - d * Math.sin(theta * ratio)) * invY;
+      if (swapXY) { const t = sx; sx = sy; sy = t; }
+      ctx.moveTo(cx + sx * invNormScale, cy + sy * invNormScale);
     }
 
     let px = this.lastX;
@@ -141,8 +145,11 @@ export class OscilloscopeRenderer {
     // Zero-allocation inner point-drawing loop
     for (let i = 0; i < pointsToDraw; i++) {
       theta += step;
-      px = cx + (diff * Math.cos(theta) + d * Math.cos(theta * ratio)) * invNormScale;
-      py = cy + (diff * Math.sin(theta) - d * Math.sin(theta * ratio)) * invNormScale;
+      let sx = (diff * Math.cos(theta) + d * Math.cos(theta * ratio)) * invX;
+      let sy = (diff * Math.sin(theta) - d * Math.sin(theta * ratio)) * invY;
+      if (swapXY) { const t = sx; sx = sy; sy = t; }
+      px = cx + sx * invNormScale;
+      py = cy + sy * invNormScale;
       ctx.lineTo(px, py);
     }
 

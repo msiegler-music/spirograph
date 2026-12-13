@@ -7,22 +7,6 @@
   <link rel="stylesheet" href="./src/styles/hud.css" />
   <style>
     #galvo-canvas { cursor: crosshair; }
-    .patch-row {
-      display: flex;
-      gap: 4px;
-      margin-bottom: 6px;
-    }
-    .patch-row input[type="text"],
-    .patch-row select {
-      flex: 1;
-      min-width: 0;
-    }
-    #patch-status {
-      font-size: 10px;
-      color: var(--accent-soft);
-      min-height: 13px;
-      text-align: center;
-    }
   </style>
 </head>
 <body>
@@ -132,25 +116,45 @@
     </section>
   </aside>
 
-  <!-- Right HUD: Galvo Safety & Output -->
+  <!-- Right HUD: DC-Coupled Output, 6-Band EQ, Patches -->
   <aside id="hud-right" class="hud">
     <section class="panel">
-      <h3>DC-Coupled Galvo Output</h3>
-      <button type="button" id="audio-btn">Start Galvo Audio</button>
+      <h3>DC-Coupled Output</h3>
+      <button type="button" id="audio-btn">Start Audio</button>
       <div class="row">
         <label for="gain">Output Gain</label>
-        <input type="range" id="gain" min="0" max="1" step="0.01" value="0.80" />
+        <input type="range" id="gain" min="0" max="1.5" step="0.01" value="0.80" />
         <span id="gain-val" class="val">0.80</span>
       </div>
+      <div class="row">
+        <label for="gain-tau">Gain Glide</label>
+        <input type="range" id="gain-tau" min="0.1" max="12" step="0.1" value="1.5" />
+        <span id="gain-tau-val" class="val">1.5s</span>
+      </div>
+      <div class="btn-row">
+        <button type="button" id="fade-in-btn">Fade In</button>
+        <button type="button" id="fade-out-btn">Fade Out</button>
+      </div>
+      <div class="row">
+        <label for="persistence">Trail (ms)</label>
+        <input type="range" id="persistence" min="0" max="1000" step="10" value="140" />
+        <span id="persistence-val" class="val">140ms</span>
+      </div>
+      <div class="check-row">
+        <label><input type="checkbox" id="invert-x" /> Inv X</label>
+        <label><input type="checkbox" id="invert-y" /> Inv Y</label>
+        <label><input type="checkbox" id="swap-xy" /> Swap X/Y</label>
+      </div>
+      <div class="divider"></div>
       <div class="row">
         <label for="scan-hz">Scan Rate</label>
         <input type="range" id="scan-hz" min="15" max="120" step="1" value="45" />
         <span id="scan-hz-val" class="val">45Hz</span>
       </div>
-      <div class="row" style="margin-top: 6px; padding-top: 6px; border-top: 1px dashed rgba(255,255,255,0.12);">
-        <label style="width: auto; flex: 1; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
+      <div class="row">
+        <label class="toggle-label">
           <input type="checkbox" id="slow-mode" />
-          <span style="color: #7dffaa;">Low-Freq Slow Draw</span>
+          <span>Low-Freq Slow Draw</span>
         </label>
       </div>
       <div class="row">
@@ -179,26 +183,16 @@
         <input type="range" id="corner-dwell" min="0" max="12" step="1" value="0" />
         <span id="corner-dwell-val" class="val">0</span>
       </div>
-      <div class="row">
-        <label for="persistence">Trail (ms)</label>
-        <input type="range" id="persistence" min="0" max="800" step="10" value="140" />
-        <span id="persistence-val" class="val">140ms</span>
-      </div>
-      <div class="check-row">
-        <label><input type="checkbox" id="invert-x" /> Invert X</label>
-        <label><input type="checkbox" id="invert-y" /> Invert Y</label>
-        <label><input type="checkbox" id="swap-xy" /> Swap X/Y</label>
-      </div>
       <div class="row" style="margin-top: 6px;">
         <button type="button" class="mode-btn" data-mode="calibrate" style="width: 100%;">Calibration Pattern</button>
-      </div>
-      <div class="hint">
-        Lower <b>Slew Limit</b> softens sharp jumps to protect physical galvos and reduce ringing.
       </div>
     </section>
 
     <section class="panel">
-      <h3>6-Band EQ (dB)</h3>
+      <div class="panel-head">
+        <h3>6-Band EQ (dB)</h3>
+        <button type="button" id="eq-reset-btn" class="mini-btn">Flat</button>
+      </div>
       <div class="eq-grid">
         <div class="eq-band"><span class="eq-val" id="eq-val-0">0</span><input type="range" class="eq-slider" data-eq-index="0" min="-40" max="0" step="1" value="0" /><span class="eq-freq">500</span></div>
         <div class="eq-band"><span class="eq-val" id="eq-val-1">0</span><input type="range" class="eq-slider" data-eq-index="1" min="-40" max="0" step="1" value="0" /><span class="eq-freq">1k</span></div>
@@ -225,8 +219,11 @@
   </aside>
 
   <script type="module">
+    import { loadRigPolarity, saveRigPolarity } from './src/ui/sharedPolarity.js';
+
     const canvas = document.getElementById('galvo-canvas');
     const ctx = canvas.getContext('2d');
+    const rigPol = loadRigPolarity();
 
     const state = {
       mode: 'torus',
@@ -239,6 +236,7 @@
       shimmerAmt: 0.0,
       shimmerFreq: 12,
       gain: 0.8,
+      gainTauSec: 1.5,
       scanHz: 45,
       slowMode: false,
       slowHz: 0.4,
@@ -246,9 +244,9 @@
       galvoCutoff: 600,
       cornerDwell: 0,
       persistence: 140,
-      invertX: false,
-      invertY: false,
-      swapXY: false,
+      invertX: rigPol.invertX,
+      invertY: rigPol.invertY,
+      swapXY: rigPol.swapXY,
     };
 
     const MODE_HINTS = {
@@ -860,6 +858,7 @@
         galvoCutoff: state.galvoCutoff,
         cornerDwell: state.cornerDwell,
         gain: state.gain,
+        gainTauSec: state.gainTauSec,
         spinSpeed: isCal ? 0 : state.spinSpeed,
         breathRate: 0.45,
         breathDepth: isCal ? 0 : state.breathDepth,
@@ -922,7 +921,7 @@
         workletNode = null;
         eqNodes = [];
         isAudioPlaying = false;
-        audioBtn.textContent = 'Start Galvo Audio';
+        audioBtn.textContent = 'Start Audio';
         audioBtn.classList.remove('live');
       } else {
         try {
@@ -950,7 +949,7 @@
           }
           prev.connect(audioCtx.destination);
           isAudioPlaying = true;
-          audioBtn.textContent = 'Stop Galvo Audio';
+          audioBtn.textContent = 'Stop Audio';
           audioBtn.classList.add('live');
           pushParamsToWorklet();
           pushPathToWorklet(pathX, pathY);
@@ -1004,9 +1003,50 @@
     bindRange('shimmer-amt', 'shimmerAmt', (v) => v.toFixed(2));
     bindRange('shimmer-freq', 'shimmerFreq', (v) => String(v));
     bindRange('gain', 'gain', (v) => v.toFixed(2));
+    bindRange('gain-tau', 'gainTauSec', (v) => `${v.toFixed(1)}s`);
     bindRange('scan-hz', 'scanHz', (v) => `${v}Hz`);
     bindRange('slow-hz', 'slowHz', (v) => `${v.toFixed(2)}Hz`);
     bindRange('slew-limit', 'slewLimit', (v) => v.toFixed(4));
+
+    const gainInput = document.getElementById('gain');
+    const gainVal = document.getElementById('gain-val');
+    document.getElementById('fade-in-btn').addEventListener('click', () => {
+      state.gain = 0.80;
+      gainInput.value = '0.80';
+      gainVal.textContent = '0.80';
+      pushParamsToWorklet();
+    });
+    document.getElementById('fade-out-btn').addEventListener('click', () => {
+      state.gain = 0.0;
+      gainInput.value = '0.00';
+      gainVal.textContent = '0.00';
+      pushParamsToWorklet();
+    });
+    document.getElementById('eq-reset-btn').addEventListener('click', () => {
+      eqSliders.forEach((s, idx) => {
+        s.value = '0';
+        const lbl = document.getElementById(`eq-val-${idx}`);
+        if (lbl) lbl.textContent = '0';
+        if (eqNodes[idx] && audioCtx) eqNodes[idx].gain.setTargetAtTime(0, audioCtx.currentTime, 0.01);
+      });
+    });
+
+    const invertXEl = document.getElementById('invert-x');
+    const invertYEl = document.getElementById('invert-y');
+    const swapXYEl = document.getElementById('swap-xy');
+    invertXEl.checked = state.invertX;
+    invertYEl.checked = state.invertY;
+    swapXYEl.checked = state.swapXY;
+    const onPolarityChange = () => {
+      state.invertX = invertXEl.checked;
+      state.invertY = invertYEl.checked;
+      state.swapXY = swapXYEl.checked;
+      saveRigPolarity(state);
+      pushParamsToWorklet();
+    };
+    invertXEl.addEventListener('change', onPolarityChange);
+    invertYEl.addEventListener('change', onPolarityChange);
+    swapXYEl.addEventListener('change', onPolarityChange);
 
     const slowModeCheck = document.getElementById('slow-mode');
     const slowHzInput = document.getElementById('slow-hz');
@@ -1030,18 +1070,6 @@
     bindRange('corner-dwell', 'cornerDwell', (v) => String(v));
     bindRange('persistence', 'persistence', (v) => `${v}ms`);
 
-    document.getElementById('invert-x').addEventListener('change', (e) => {
-      state.invertX = e.target.checked;
-      pushParamsToWorklet();
-    });
-    document.getElementById('invert-y').addEventListener('change', (e) => {
-      state.invertY = e.target.checked;
-      pushParamsToWorklet();
-    });
-    document.getElementById('swap-xy').addEventListener('change', (e) => {
-      state.swapXY = e.target.checked;
-      pushParamsToWorklet();
-    });
     eqSliders.forEach((slider, idx) => {
       slider.addEventListener('input', () => {
         const val = Number(slider.value);

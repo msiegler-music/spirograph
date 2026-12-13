@@ -54,7 +54,8 @@ export class AudioEngine {
     });
 
     this.gainNode = this.ctx.createGain();
-    this.gainNode.gain.value = state.volume;
+    // Start at 0 and glide smoothly to target volume via gainTauSec
+    this.gainNode.gain.setValueAtTime(0, this.ctx.currentTime);
 
     this.lowpassNode = this.ctx.createBiquadFilter();
     this.lowpassNode.type = 'lowpass';
@@ -141,11 +142,15 @@ export class AudioEngine {
         lfoBpm: state.lfo_bpm,
         lfoDrive: state.lfo_drive,
         lfoSmooth: state.lfo_smooth,
+        invertX: state.invertX,
+        invertY: state.invertY,
+        swapXY: state.swapXY,
       });
     }
 
     if (this.gainNode) {
-      this.gainNode.gain.setTargetAtTime(state.volume, this.ctx.currentTime, 0.01);
+      const tau = Math.max(0.05, state.gainTauSec ?? 1.5);
+      this.gainNode.gain.setTargetAtTime(state.volume, this.ctx.currentTime, tau * 0.35);
     }
 
     for (let i = 0; i < this.eqNodes.length; i++) {

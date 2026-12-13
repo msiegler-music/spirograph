@@ -2,6 +2,8 @@
  * Typed synthesizer state, 4 default presets, and localStorage persistence.
  */
 
+import { loadRigPolarity } from '../ui/sharedPolarity.js';
+
 const STORAGE_KEY = 'hypotrochoid_synth_presets_v1';
 
 export const EQ_FREQUENCIES = [500, 1000, 2000, 4000, 8000, 16000];
@@ -199,11 +201,16 @@ export function savePresets(presets) {
 }
 
 /**
- * Create initial runtime state including spectrum settings.
+ * Create initial runtime state including spectrum, glide, and shared rig polarity settings.
  */
 export function createInitialState() {
+  const polarity = loadRigPolarity();
   return {
     ...clonePreset(DEFAULT_PRESETS[0]),
+    gainTauSec: 1.5,
+    invertX: polarity.invertX,
+    invertY: polarity.invertY,
+    swapXY: polarity.swapXY,
     spectrumVisible: false,
     fftSize: 4096,
     spectrumSmoothing: 0.8,

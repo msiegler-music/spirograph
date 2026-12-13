@@ -53,6 +53,11 @@ class QuadratureMatrixProcessor extends AudioWorkletProcessor {
     this.mYSin2 = MAP_K_MINUS_ONE;
     this.mYCos2 = MAP_ZERO;
 
+    // Shared rig polarity
+    this.invertX = 1;
+    this.invertY = 1;
+    this.swapXY = false;
+
     // Continuous oscillator & LFO phases
     this.phase1 = 0;
     this.phase2 = 0;
@@ -89,6 +94,9 @@ class QuadratureMatrixProcessor extends AudioWorkletProcessor {
       if (m.mYCos1 !== undefined) this.mYCos1 = m.mYCos1;
       if (m.mYSin2 !== undefined) this.mYSin2 = m.mYSin2;
       if (m.mYCos2 !== undefined) this.mYCos2 = m.mYCos2;
+      if (m.invertX !== undefined) this.invertX = m.invertX ? -1 : 1;
+      if (m.invertY !== undefined) this.invertY = m.invertY ? -1 : 1;
+      if (m.swapXY !== undefined) this.swapXY = Boolean(m.swapXY);
     };
   }
 
@@ -134,6 +142,9 @@ class QuadratureMatrixProcessor extends AudioWorkletProcessor {
 
     const mXSin1 = this.mXSin1, mXCos1 = this.mXCos1, mXSin2 = this.mXSin2, mXCos2 = this.mXCos2;
     const mYSin1 = this.mYSin1, mYCos1 = this.mYCos1, mYSin2 = this.mYSin2, mYCos2 = this.mYCos2;
+    const invX = this.invertX;
+    const invY = this.invertY;
+    const swapXY = this.swapXY;
 
     for (let i = 0; i < frames; i++) {
       lfoPhase += lfoStep;
@@ -185,8 +196,15 @@ class QuadratureMatrixProcessor extends AudioWorkletProcessor {
         sin2 * evalMap(mYSin2, curK) +
         cos2 * evalMap(mYCos2, curK);
 
-      outL[i] = x * 0.5;
-      outR[i] = y * 0.5;
+      let lx = x * 0.5 * invX;
+      let ry = y * 0.5 * invY;
+      if (swapXY) {
+        const tmp = lx;
+        lx = ry;
+        ry = tmp;
+      }
+      outL[i] = lx;
+      outR[i] = ry;
     }
 
     this.phase1 = phase1;

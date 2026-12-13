@@ -40,6 +40,11 @@ class HypotrochoidProcessor extends AudioWorkletProcessor {
     this.lfoDrive = 45;
     this.lfoSmooth = 0.85;
 
+    // Shared rig polarity
+    this.invertX = 1;
+    this.invertY = 1;
+    this.swapXY = false;
+
     // Continuous phases & SpO2 state
     this.theta = 0;
     this.lfoPhase = 0;
@@ -63,6 +68,9 @@ class HypotrochoidProcessor extends AudioWorkletProcessor {
       if (msg.lfoBpm !== undefined) this.lfoBpm = msg.lfoBpm;
       if (msg.lfoDrive !== undefined) this.lfoDrive = msg.lfoDrive;
       if (msg.lfoSmooth !== undefined) this.lfoSmooth = msg.lfoSmooth;
+      if (msg.invertX !== undefined) this.invertX = msg.invertX ? -1 : 1;
+      if (msg.invertY !== undefined) this.invertY = msg.invertY ? -1 : 1;
+      if (msg.swapXY !== undefined) this.swapXY = Boolean(msg.swapXY);
     };
   }
 
@@ -111,6 +119,9 @@ class HypotrochoidProcessor extends AudioWorkletProcessor {
     const lfoREnable = this.lfoREnable;
     const lforEnable = this.lforEnable;
     const lfodEnable = this.lfodEnable;
+    const invX = this.invertX;
+    const invY = this.invertY;
+    const swapXY = this.swapXY;
 
     for (let i = 0; i < frames; i++) {
       curR += paramAlpha * (targetR - curR);
@@ -165,8 +176,15 @@ class HypotrochoidProcessor extends AudioWorkletProcessor {
         const x = diff * Math.cos(theta) + d * Math.cos(theta * ratio);
         const y = diff * Math.sin(theta) - d * Math.sin(theta * ratio);
         const norm = Math.abs(diff) + d || 1;
-        outL[i] = x / norm;
-        outR[i] = y / norm;
+        let lx = (x / norm) * invX;
+        let ry = (y / norm) * invY;
+        if (swapXY) {
+          const tmp = lx;
+          lx = ry;
+          ry = tmp;
+        }
+        outL[i] = lx;
+        outR[i] = ry;
       }
     }
 

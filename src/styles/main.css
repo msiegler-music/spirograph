@@ -103,9 +103,9 @@ body {
 }
 
 .control-row label {
-  width: 52px;
+  width: 76px;
   flex-shrink: 0;
-  color: #b7c7be;
+  color: var(--text-muted);
 }
 
 .sub-label {

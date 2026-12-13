@@ -38,7 +38,9 @@ class GalvoScannerProcessor extends AudioWorkletProcessor {
     this.scanHz = 45;         // Full path scans per second (galvo refresh rate)
     this.slewLimit = 0.015;   // Max Euclidean velocity per sample (galvo protection)
     this.galvoCutoff = 600;   // Critically-damped 2nd-order LPF cutoff (Hz)
-    this.gain = 0.8;          // Output amplitude [0..1]
+    this.gain = 0.8;          // Target output amplitude [0..1.5]
+    this.curGain = 0.0;       // Smoothly fades in from 0 on start
+    this.gainTauSec = 1.5;    // Gain glide time constant (seconds)
     this.spinSpeed = 0.35;    // Radians/sec
     this.breathRate = 0.4;    // Hz
     this.breathDepth = 0.12;  // 0..0.5
@@ -64,6 +66,7 @@ class GalvoScannerProcessor extends AudioWorkletProcessor {
           this.rebuildDwellPath();
         }
         if (msg.gain !== undefined) this.gain = msg.gain;
+        if (msg.gainTauSec !== undefined) this.gainTauSec = Math.max(0.05, msg.gainTauSec);
         if (msg.spinSpeed !== undefined) this.spinSpeed = msg.spinSpeed;
         if (msg.breathRate !== undefined) this.breathRate = msg.breathRate;
         if (msg.breathDepth !== undefined) this.breathDepth = msg.breathDepth;
@@ -176,7 +179,9 @@ class GalvoScannerProcessor extends AudioWorkletProcessor {
     const omega = twoPi * Math.max(50, Math.min(4000, this.galvoCutoff));
     const kSpring = omega * omega;
     const cDamp = 2 * omega;
-    const gain = this.gain;
+    const tgtGain = this.gain;
+    const gainAlpha = 1 - Math.exp(-dt / Math.max(0.05, this.gainTauSec));
+    let curGain = this.curGain;
     const spinStep = this.spinSpeed * dt;
     const breathStep = this.breathRate * twoPi * dt;
     const breathDepth = this.breathDepth;
@@ -209,8 +214,9 @@ class GalvoScannerProcessor extends AudioWorkletProcessor {
       breathPhase += breathStep;
       shimmerPhase += shimmerStep;
 
-      // Breathing scale + optional harmonic shimmer
-      let scale = gain * (1 + Math.sin(breathPhase) * breathDepth);
+      // Breathing scale + optional harmonic shimmer (with smooth gain fade)
+      curGain += gainAlpha * (tgtGain - curGain);
+      let scale = curGain * (1 + Math.sin(breathPhase) * breathDepth);
       if (shimmerAmt > 0) {
         scale *= 1 + Math.sin(shimmerPhase) * shimmerAmt;
       }
@@ -265,6 +271,7 @@ class GalvoScannerProcessor extends AudioWorkletProcessor {
     this.curY = curY;
     this.velX = velX;
     this.velY = velY;
+    this.curGain = curGain;
     this.spinAngle = spinAngle % twoPi;
     this.breathPhase = breathPhase % twoPi;
     this.shimmerPhase = shimmerPhase % twoPi;

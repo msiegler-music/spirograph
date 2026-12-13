@@ -172,53 +172,47 @@
     </section>
   </aside>
 
-  <!-- Right HUD: Audio, Presets, 6-Band EQ -->
+  <!-- Right HUD: DC-Coupled Output, 6-Band EQ, Presets -->
   <aside id="right-panel" class="hud-column">
     <section class="panel">
-      <h3>Audio &amp; Visual</h3>
-      <div class="btn-row">
-        <button type="button" id="audio-toggle" class="primary-btn">Start Audio</button>
-        <button type="button" id="spectrum-toggle">Show Spectrum</button>
-      </div>
+      <h3>DC-Coupled Output</h3>
+      <button type="button" id="audio-toggle" class="primary-btn">Start Audio</button>
       <div class="control-row">
-        <label for="volume">Volume</label>
-        <input type="range" id="volume" min="0" max="2" step="0.01" value="1" />
+        <label for="volume">Output Gain</label>
+        <input type="range" id="volume" min="0" max="1.5" step="0.01" value="1" />
         <span id="volume-val" class="val-label">1.00</span>
       </div>
       <div class="control-row">
-        <label for="persistence">Persist</label>
+        <label for="gain-tau">Gain Glide</label>
+        <input type="range" id="gain-tau" min="0.1" max="12" step="0.1" value="1.5" />
+        <span id="gain-tau-val" class="val-label">1.5s</span>
+      </div>
+      <div class="btn-row">
+        <button type="button" id="fade-in-btn">Fade In</button>
+        <button type="button" id="fade-out-btn">Fade Out</button>
+      </div>
+      <div class="control-row">
+        <label for="persistence">Trail (ms)</label>
         <input type="range" id="persistence" min="0" max="1000" step="1" value="250" />
         <span id="persistence-val" class="val-label">250ms</span>
       </div>
+      <div class="check-row">
+        <label><input type="checkbox" id="invert-x" /> Inv X</label>
+        <label><input type="checkbox" id="invert-y" /> Inv Y</label>
+        <label><input type="checkbox" id="swap-xy" /> Swap X/Y</label>
+      </div>
+      <div class="divider"></div>
       <div class="btn-row">
-        <button type="button" id="save-wav-btn">Save 5s Preview</button>
+        <button type="button" id="spectrum-toggle">Show Spectrum</button>
+        <button type="button" id="save-wav-btn">Save 5s WAV</button>
       </div>
     </section>
 
     <section class="panel">
-      <h3>Presets</h3>
-      <div class="record-row">
-        <label class="switch-label">
-          <input type="checkbox" id="record-mode" />
-          <span>Record Mode</span>
-        </label>
-        <span id="preset-status" class="preset-status">Preset 1</span>
+      <div class="panel-head">
+        <h3>6-Band EQ (dB)</h3>
+        <button type="button" id="eq-reset-btn" class="mini-btn">Flat</button>
       </div>
-      <div class="preset-grid">
-        <button type="button" class="preset-load-btn" data-slot="0">Ld 1</button>
-        <button type="button" class="preset-load-btn" data-slot="1">Ld 2</button>
-        <button type="button" class="preset-load-btn" data-slot="2">Ld 3</button>
-        <button type="button" class="preset-load-btn" data-slot="3">Ld 4</button>
-
-        <button type="button" class="preset-store-btn" data-slot="0" disabled>St 1</button>
-        <button type="button" class="preset-store-btn" data-slot="1" disabled>St 2</button>
-        <button type="button" class="preset-store-btn" data-slot="2" disabled>St 3</button>
-        <button type="button" class="preset-store-btn" data-slot="3" disabled>St 4</button>
-      </div>
-    </section>
-
-    <section class="panel">
-      <h3>6-Band EQ (dB)</h3>
       <div class="eq-grid">
         <div class="eq-band">
           <span class="eq-val" id="eq-val-0">0</span>
@@ -250,6 +244,28 @@
           <input type="range" class="eq-slider" data-eq-index="5" min="-40" max="0" step="1" value="0" />
           <span class="eq-freq">16k</span>
         </div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Presets</h3>
+      <div class="record-row">
+        <label class="switch-label">
+          <input type="checkbox" id="record-mode" />
+          <span>Record Mode</span>
+        </label>
+        <span id="preset-status" class="preset-status">Preset 1</span>
+      </div>
+      <div class="preset-grid">
+        <button type="button" class="preset-load-btn" data-slot="0">Ld 1</button>
+        <button type="button" class="preset-load-btn" data-slot="1">Ld 2</button>
+        <button type="button" class="preset-load-btn" data-slot="2">Ld 3</button>
+        <button type="button" class="preset-load-btn" data-slot="3">Ld 4</button>
+
+        <button type="button" class="preset-store-btn" data-slot="0" disabled>St 1</button>
+        <button type="button" class="preset-store-btn" data-slot="1" disabled>St 2</button>
+        <button type="button" class="preset-store-btn" data-slot="2" disabled>St 3</button>
+        <button type="button" class="preset-store-btn" data-slot="3" disabled>St 4</button>
       </div>
     </section>
   </aside>

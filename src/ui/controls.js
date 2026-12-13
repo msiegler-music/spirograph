@@ -5,6 +5,7 @@
 import { NOTE_NAMES } from '../dsp/hypotrochoidMath.js';
 import { clonePreset, loadPresets, savePresets } from '../state/synthState.js';
 import { downloadWavPreview } from '../audio/wavExporter.js';
+import { saveRigPolarity } from './sharedPolarity.js';
 
 /**
  * Bind all UI controls to `state` and `audioEngine`.
@@ -80,8 +81,16 @@ export function initControls(state, audioEngine) {
 
     volume: /** @type {HTMLInputElement} */ (document.getElementById('volume')),
     volume_val: document.getElementById('volume-val'),
+    gain_tau: /** @type {HTMLInputElement} */ (document.getElementById('gain-tau')),
+    gain_tau_val: document.getElementById('gain-tau-val'),
+    fade_in_btn: document.getElementById('fade-in-btn'),
+    fade_out_btn: document.getElementById('fade-out-btn'),
     persistence: /** @type {HTMLInputElement} */ (document.getElementById('persistence')),
     persistence_val: document.getElementById('persistence-val'),
+    invert_x: /** @type {HTMLInputElement} */ (document.getElementById('invert-x')),
+    invert_y: /** @type {HTMLInputElement} */ (document.getElementById('invert-y')),
+    swap_xy: /** @type {HTMLInputElement} */ (document.getElementById('swap-xy')),
+    eq_reset_btn: document.getElementById('eq-reset-btn'),
 
     record_mode: /** @type {HTMLInputElement} */ (document.getElementById('record-mode')),
     preset_status: document.getElementById('preset-status'),
@@ -169,8 +178,13 @@ export function initControls(state, audioEngine) {
 
     el.volume.value = String(state.volume);
     el.volume_val.textContent = state.volume.toFixed(2);
+    el.gain_tau.value = String(state.gainTauSec);
+    el.gain_tau_val.textContent = `${state.gainTauSec.toFixed(1)}s`;
     el.persistence.value = String(state.persistence);
     el.persistence_val.textContent = `${state.persistence}ms`;
+    el.invert_x.checked = state.invertX;
+    el.invert_y.checked = state.invertY;
+    el.swap_xy.checked = state.swapXY;
 
     eqSliders.forEach((slider) => {
       const idx = Number(slider.dataset.eqIndex);
@@ -295,13 +309,39 @@ export function initControls(state, audioEngine) {
     }
   });
 
-  // Volume & persistence
+  // Volume, gain glide, fade, polarity & persistence
   el.volume.addEventListener('input', () => {
     state.volume = Number(el.volume.value);
     syncUiFromState();
   });
+  el.gain_tau.addEventListener('input', () => {
+    state.gainTauSec = Number(el.gain_tau.value);
+    syncUiFromState();
+  });
+  el.fade_in_btn.addEventListener('click', () => {
+    state.volume = 0.85;
+    syncUiFromState();
+  });
+  el.fade_out_btn.addEventListener('click', () => {
+    state.volume = 0.0;
+    syncUiFromState();
+  });
   el.persistence.addEventListener('input', () => {
     state.persistence = Number(el.persistence.value);
+    syncUiFromState();
+  });
+  const onPolarityChange = () => {
+    state.invertX = el.invert_x.checked;
+    state.invertY = el.invert_y.checked;
+    state.swapXY = el.swap_xy.checked;
+    saveRigPolarity(state);
+    syncUiFromState();
+  };
+  el.invert_x.addEventListener('change', onPolarityChange);
+  el.invert_y.addEventListener('change', onPolarityChange);
+  el.swap_xy.addEventListener('change', onPolarityChange);
+  el.eq_reset_btn.addEventListener('click', () => {
+    state.eq = [0, 0, 0, 0, 0, 0];
     syncUiFromState();
   });
 

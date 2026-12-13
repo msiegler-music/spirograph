@@ -133,6 +133,7 @@ class TestHypotrochoidMath(unittest.TestCase):
             "src/visuals/oscilloscopeRenderer.js",
             "src/visuals/spectrumRenderer.js",
             "src/ui/controls.js",
+            "src/ui/sharedPolarity.js",
             "src/styles/hud.css",
             "src/styles/main.css",
         ]
@@ -147,6 +148,14 @@ class TestHypotrochoidMath(unittest.TestCase):
             html = (ROOT / page).read_text(encoding="utf-8")
             self.assertIn("src/styles/hud.css", html, f"{page} missing shared hud.css")
             self.assertIn('id="mode-nav"', html, f"{page} missing top mode-nav bar")
+            self.assertIn("<h3>DC-Coupled Output</h3>", html, f"{page} missing unified DC-Coupled Output header")
+            self.assertIn('id="gain-tau"', html, f"{page} missing unified Gain Glide")
+            self.assertIn('id="fade-in-btn"', html, f"{page} missing Fade In button")
+            self.assertIn('id="fade-out-btn"', html, f"{page} missing Fade Out button")
+            self.assertIn('id="invert-x"', html, f"{page} missing Inv X")
+            self.assertIn('id="invert-y"', html, f"{page} missing Inv Y")
+            self.assertIn('id="swap-xy"', html, f"{page} missing Swap X/Y")
+            self.assertIn('id="eq-reset-btn"', html, f"{page} missing Flat EQ reset button")
             self.assertIn('class="eq-slider"', html, f"{page} missing 6-band EQ panel")
 
 

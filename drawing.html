@@ -4,162 +4,34 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Galvo X-Y Vector &amp; Laser Drawing Lab</title>
+  <link rel="stylesheet" href="./src/styles/hud.css" />
   <style>
-    *, *::before, *::after { box-sizing: border-box; }
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: #000;
-      color: #e4f2ea;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 12px;
-      user-select: none;
-    }
-    #galvo-canvas {
-      position: fixed;
-      inset: 0;
-      width: 100vw;
-      height: 100vh;
-      display: block;
-      cursor: crosshair;
-      z-index: 0;
-    }
-    .hud {
-      position: fixed;
-      top: 10px;
-      bottom: 10px;
-      width: 274px;
+    #galvo-canvas { cursor: crosshair; }
+    .patch-row {
       display: flex;
-      flex-direction: column;
-      gap: 8px;
-      overflow-y: auto;
-      z-index: 10;
-      pointer-events: none;
-    }
-    #hud-left { left: 10px; }
-    #hud-right { right: 10px; width: 260px; }
-    .panel {
-      background: rgba(8, 12, 10, 0.8);
-      border: 1px solid rgba(56, 255, 122, 0.28);
-      border-radius: 6px;
-      padding: 9px 10px;
-      backdrop-filter: blur(4px);
-      pointer-events: auto;
-    }
-    .panel h3 {
-      margin: 0 0 8px 0;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.05em;
-      color: #7dffaa;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.12);
-      padding-bottom: 4px;
-    }
-    .row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
+      gap: 4px;
       margin-bottom: 6px;
     }
-    .row:last-child { margin-bottom: 0; }
-    .row label {
-      width: 72px;
-      flex-shrink: 0;
-      color: #b4c9bc;
-    }
-    input[type="range"] {
+    .patch-row input[type="text"],
+    .patch-row select {
       flex: 1;
       min-width: 0;
-      accent-color: #38ff7a;
-      cursor: pointer;
     }
-    select {
-      flex: 1;
-      background: #131c17;
-      color: #e4f2ea;
-      border: 1px solid #354c3f;
-      border-radius: 4px;
-      padding: 3px 5px;
-      font-family: inherit;
-      font-size: 11px;
-    }
-    .val {
-      width: 46px;
-      text-align: right;
-      color: #7dffaa;
-      flex-shrink: 0;
-    }
-    .btn-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 5px;
-      margin-bottom: 6px;
-    }
-    button {
-      background: #14221a;
-      color: #e4f2ea;
-      border: 1px solid #355242;
-      border-radius: 4px;
-      padding: 5px 8px;
-      font-family: inherit;
-      font-size: 11px;
-      cursor: pointer;
-    }
-    button:hover {
-      background: #1f3529;
-      border-color: #38ff7a;
-    }
-    button.active {
-      background: #164729;
-      border-color: #38ff7a;
-      color: #fff;
-      font-weight: bold;
-    }
-    #audio-btn {
-      width: 100%;
-      padding: 7px;
-      font-weight: bold;
-      background: #143f24;
-      border-color: #38ff7a;
-      margin-bottom: 6px;
-    }
-    #audio-btn.live {
-      background: #4f1717;
-      border-color: #ff5c5c;
-      color: #ffe2e2;
-    }
-    .hint {
+    #patch-status {
       font-size: 10px;
-      color: #8ca396;
-      line-height: 1.35;
-      margin-top: 4px;
+      color: var(--accent-soft);
+      min-height: 13px;
+      text-align: center;
     }
-    .check-row {
-      display: flex;
-      gap: 12px;
-      margin-top: 4px;
-    }
-    .check-row label {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      cursor: pointer;
-      color: #b4c9bc;
-    }
-    .nav-link {
-      display: inline-block;
-      color: #7dffaa;
-      text-decoration: none;
-      font-size: 11px;
-      margin-top: 4px;
-    }
-    .nav-link:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
+  <nav id="mode-nav">
+    <a href="./index.html">Hypotrochoid</a>
+    <a href="./quad-1.html">Quadrature Matrix</a>
+    <a href="./drawing.html" class="active">Galvo Vector Lab</a>
+    <a href="./drone.html">Tanpura Drone</a>
+  </nav>
   <canvas id="galvo-canvas"></canvas>
 
   <!-- Left HUD: Modes & Shape Controls -->
@@ -326,10 +198,29 @@
     </section>
 
     <section class="panel">
-      <h3>Endpoints</h3>
-      <div><a class="nav-link" href="./drone.html">&rarr; Tanpura / Shruti Drone</a></div>
-      <div><a class="nav-link" href="./index.html">&larr; Hypotrochoid Synth</a></div>
-      <div><a class="nav-link" href="./quad-1.html">&larr; Quadrature Matrix (quad-1)</a></div>
+      <h3>6-Band EQ (dB)</h3>
+      <div class="eq-grid">
+        <div class="eq-band"><span class="eq-val" id="eq-val-0">0</span><input type="range" class="eq-slider" data-eq-index="0" min="-40" max="0" step="1" value="0" /><span class="eq-freq">500</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-1">0</span><input type="range" class="eq-slider" data-eq-index="1" min="-40" max="0" step="1" value="0" /><span class="eq-freq">1k</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-2">0</span><input type="range" class="eq-slider" data-eq-index="2" min="-40" max="0" step="1" value="0" /><span class="eq-freq">2k</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-3">0</span><input type="range" class="eq-slider" data-eq-index="3" min="-40" max="0" step="1" value="0" /><span class="eq-freq">4k</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-4">0</span><input type="range" class="eq-slider" data-eq-index="4" min="-40" max="0" step="1" value="0" /><span class="eq-freq">8k</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-5">0</span><input type="range" class="eq-slider" data-eq-index="5" min="-40" max="0" step="1" value="0" /><span class="eq-freq">16k</span></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Patches</h3>
+      <div class="patch-row">
+        <input type="text" id="patch-name" placeholder="Patch name..." />
+        <button type="button" id="patch-save">Save</button>
+      </div>
+      <div class="patch-row">
+        <select id="patch-list"></select>
+        <button type="button" id="patch-load">Load</button>
+        <button type="button" id="patch-delete">Del</button>
+      </div>
+      <div id="patch-status"></div>
     </section>
   </aside>
 
@@ -395,8 +286,11 @@
     let pathY = new Float32Array(512);
 
     // AudioWorklet state
+    const EQ_FREQS = [500, 1000, 2000, 4000, 8000, 16000];
+    const eqSliders = Array.from(document.querySelectorAll('.eq-slider'));
     let audioCtx = null;
     let workletNode = null;
+    let eqNodes = [];
     let isAudioPlaying = false;
 
     // Preview scanner state (mirrors worklet slew-limited output on screen)
@@ -1026,6 +920,7 @@
         if (audioCtx) await audioCtx.close();
         audioCtx = null;
         workletNode = null;
+        eqNodes = [];
         isAudioPlaying = false;
         audioBtn.textContent = 'Start Galvo Audio';
         audioBtn.classList.remove('live');
@@ -1034,13 +929,26 @@
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           audioCtx = new AudioCtx();
           if (audioCtx.state === 'suspended') await audioCtx.resume();
-          await audioCtx.audioWorklet.addModule(new URL('./src/audio/galvo.worklet.js', import.meta.url));
+          await audioCtx.audioWorklet.addModule(new URL(`./src/audio/galvo.worklet.js?t=${Date.now()}`, import.meta.url));
           workletNode = new AudioWorkletNode(audioCtx, 'galvo-scanner-processor', {
             numberOfInputs: 0,
             numberOfOutputs: 1,
             outputChannelCount: [2],
           });
-          workletNode.connect(audioCtx.destination);
+          eqNodes = EQ_FREQS.map((freq, idx) => {
+            const f = audioCtx.createBiquadFilter();
+            f.type = 'peaking';
+            f.frequency.value = freq;
+            f.Q.value = 1.41;
+            f.gain.value = Number(eqSliders[idx].value);
+            return f;
+          });
+          let prev = workletNode;
+          for (const eq of eqNodes) {
+            prev.connect(eq);
+            prev = eq;
+          }
+          prev.connect(audioCtx.destination);
           isAudioPlaying = true;
           audioBtn.textContent = 'Stop Galvo Audio';
           audioBtn.classList.add('live');
@@ -1134,6 +1042,16 @@
       state.swapXY = e.target.checked;
       pushParamsToWorklet();
     });
+    eqSliders.forEach((slider, idx) => {
+      slider.addEventListener('input', () => {
+        const val = Number(slider.value);
+        const lbl = document.getElementById(`eq-val-${idx}`);
+        if (lbl) lbl.textContent = String(val);
+        if (eqNodes[idx] && audioCtx) {
+          eqNodes[idx].gain.setTargetAtTime(val, audioCtx.currentTime, 0.01);
+        }
+      });
+    });
 
     document.getElementById('clear-draw').addEventListener('click', () => {
       strokes = [];
@@ -1149,6 +1067,162 @@
         pushPathToWorklet(x, y);
       }
     });
+
+    // --- Named Patches (localStorage) ---
+    const PATCH_KEY = 'galvo_drawing_patches_v1';
+    const DEFAULT_PATCHES = {
+      'Silky Torus Knot': {
+        mode: 'torus', paramA: 3, paramB: 5, morphSpeed: 0.55, symmetry: 6,
+        spinSpeed: 0.35, breathDepth: 0.12, shimmerAmt: 0.0, shimmerFreq: 12,
+        scanHz: 42, slowMode: false, slowHz: 0.4, slewLimit: 0.015, galvoCutoff: 700, cornerDwell: 0,
+        eq: [0, 0, 0, 0, 0, 0],
+      },
+      'Crisp 3D Septopert': {
+        mode: 'septopert', paramA: 5, paramB: 5, morphSpeed: 0.5, symmetry: 6,
+        spinSpeed: 0.15, breathDepth: 0.0, shimmerAmt: 0.0, shimmerFreq: 12,
+        scanHz: 33, slowMode: false, slowHz: 0.4, slewLimit: 0.025, galvoCutoff: 1400, cornerDwell: 4,
+        eq: [0, 0, 0, 0, 0, 0],
+      },
+      'Slow-Draw Saturn': {
+        mode: 'saturn', paramA: 3, paramB: 5, morphSpeed: 0.35, symmetry: 6,
+        spinSpeed: 0.1, breathDepth: 0.05, shimmerAmt: 0.0, shimmerFreq: 12,
+        scanHz: 35, slowMode: true, slowHz: 0.5, slewLimit: 0.015, galvoCutoff: 600, cornerDwell: 0,
+        eq: [0, 0, 0, 0, 0, 0],
+      },
+    };
+
+    const patchNameInput = document.getElementById('patch-name');
+    const patchListSelect = document.getElementById('patch-list');
+    const patchStatus = document.getElementById('patch-status');
+
+    function getPatches() {
+      try {
+        const raw = localStorage.getItem(PATCH_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) return parsed;
+      } catch {}
+      return structuredClone(DEFAULT_PATCHES);
+    }
+
+    function setPatches(p) {
+      try { localStorage.setItem(PATCH_KEY, JSON.stringify(p)); } catch {}
+    }
+
+    function refreshPatchList(selected = '') {
+      const patches = getPatches();
+      const names = Object.keys(patches).sort((a, b) => a.localeCompare(b));
+      patchListSelect.innerHTML = '';
+      for (const name of names) {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        if (name === selected) opt.selected = true;
+        patchListSelect.appendChild(opt);
+      }
+    }
+
+    function setSlider(id, val, fmt) {
+      const inp = document.getElementById(id);
+      const lbl = document.getElementById(`${id}-val`);
+      if (inp) inp.value = String(val);
+      if (lbl) lbl.textContent = fmt(val);
+    }
+
+    function applyPatch(p) {
+      Object.assign(state, {
+        mode: p.mode ?? state.mode,
+        paramA: p.paramA ?? state.paramA,
+        paramB: p.paramB ?? state.paramB,
+        morphSpeed: p.morphSpeed ?? state.morphSpeed,
+        symmetry: p.symmetry ?? state.symmetry,
+        spinSpeed: p.spinSpeed ?? state.spinSpeed,
+        breathDepth: p.breathDepth ?? state.breathDepth,
+        shimmerAmt: p.shimmerAmt ?? state.shimmerAmt,
+        shimmerFreq: p.shimmerFreq ?? state.shimmerFreq,
+        scanHz: p.scanHz ?? state.scanHz,
+        slowMode: p.slowMode ?? state.slowMode,
+        slowHz: p.slowHz ?? state.slowHz,
+        slewLimit: p.slewLimit ?? state.slewLimit,
+        galvoCutoff: p.galvoCutoff ?? state.galvoCutoff,
+        cornerDwell: p.cornerDwell ?? state.cornerDwell,
+      });
+
+      modeBtns.forEach((b) => b.classList.toggle('active', b.dataset.mode === state.mode));
+      modeHint.textContent = MODE_HINTS[state.mode] || '';
+      slowModeCheck.checked = state.slowMode;
+
+      setSlider('param-a', state.paramA, (v) => String(v));
+      setSlider('param-b', state.paramB, (v) => String(v));
+      setSlider('morph-speed', state.morphSpeed, (v) => v.toFixed(2));
+      setSlider('symmetry', state.symmetry, (v) => `${v}x`);
+      setSlider('spin-speed', state.spinSpeed, (v) => v.toFixed(2));
+      setSlider('breath-depth', state.breathDepth, (v) => v.toFixed(2));
+      setSlider('shimmer-amt', state.shimmerAmt, (v) => v.toFixed(2));
+      setSlider('shimmer-freq', state.shimmerFreq, (v) => String(v));
+      setSlider('scan-hz', state.scanHz, (v) => `${v}Hz`);
+      setSlider('slow-hz', state.slowHz, (v) => `${v.toFixed(2)}Hz`);
+      setSlider('slew-limit', state.slewLimit, (v) => v.toFixed(4));
+      setSlider('galvo-lpf', state.galvoCutoff, (v) => `${v}Hz`);
+      setSlider('corner-dwell', state.cornerDwell, (v) => String(v));
+
+      if (Array.isArray(p.eq)) {
+        eqSliders.forEach((s, idx) => {
+          const val = p.eq[idx] ?? 0;
+          s.value = String(val);
+          const lbl = document.getElementById(`eq-val-${idx}`);
+          if (lbl) lbl.textContent = String(val);
+          if (eqNodes[idx] && audioCtx) {
+            eqNodes[idx].gain.setTargetAtTime(val, audioCtx.currentTime, 0.01);
+          }
+        });
+      }
+      if (state.mode === 'draw') {
+        const { x, y } = buildFreehandMandala();
+        pushPathToWorklet(x, y);
+      } else if (state.mode === 'calibrate') {
+        const { x, y } = generateCalibrationPattern();
+        pushPathToWorklet(x, y);
+      }
+      pushParamsToWorklet();
+    }
+
+    function savePatch() {
+      const name = patchNameInput.value.trim();
+      if (!name) { patchStatus.textContent = 'Enter a patch name first'; return; }
+      const patches = getPatches();
+      patches[name] = {
+        mode: state.mode, paramA: state.paramA, paramB: state.paramB, morphSpeed: state.morphSpeed,
+        symmetry: state.symmetry, spinSpeed: state.spinSpeed, breathDepth: state.breathDepth,
+        shimmerAmt: state.shimmerAmt, shimmerFreq: state.shimmerFreq, scanHz: state.scanHz,
+        slowMode: state.slowMode, slowHz: state.slowHz, slewLimit: state.slewLimit,
+        galvoCutoff: state.galvoCutoff, cornerDwell: state.cornerDwell,
+        eq: eqSliders.map((s) => Number(s.value)),
+      };
+      setPatches(patches);
+      refreshPatchList(name);
+      patchStatus.textContent = `Saved "${name}"`;
+    }
+
+    document.getElementById('patch-save').addEventListener('click', savePatch);
+    patchNameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') savePatch(); });
+    document.getElementById('patch-load').addEventListener('click', () => {
+      const name = patchListSelect.value;
+      const patches = getPatches();
+      if (!name || !patches[name]) return;
+      applyPatch(patches[name]);
+      patchNameInput.value = name;
+      patchStatus.textContent = `Loaded "${name}"`;
+    });
+    document.getElementById('patch-delete').addEventListener('click', () => {
+      const name = patchListSelect.value;
+      const patches = getPatches();
+      if (!name || !patches[name]) return;
+      delete patches[name];
+      setPatches(patches);
+      refreshPatchList();
+      patchStatus.textContent = `Deleted "${name}"`;
+    });
+    refreshPatchList();
 
     // --- Main Animation Loop ---
     function frame(now) {

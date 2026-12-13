@@ -47,13 +47,13 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
     this.targetTonicHz = 65.41;
     this.tuningIdx = 0;
     this.targetDetuneCents = 4.5;
-    this.targetJawari = 0.45;
+    this.targetJawari = 0.0;
     this.targetSubOm = 0.25;
     this.targetTaraf = 0.20;
     this.targetMeendMix = 0.0;
     this.targetMeendRatio = 1.5; // Pa
     this.autoMeend = false;
-    this.pluckMode = true;
+    this.pluckMode = false;
     this.cycleHz = 0.22;
     this.liveMode = true;
     this.glideSec = 2.5;
@@ -64,6 +64,8 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
     this.targetPhaseOff1 = 0.0;
     this.targetPhaseOff2 = 0.0;
     this.targetXySkew = 0.0;        // radians (-PI/2 .. +PI/2)
+    this.phaseTauSec = 3.0;         // Phase & geometry attack/decay time constant (seconds)
+    this.gainTauSec = 2.5;          // Output gain fade-in / fade-out time constant (seconds)
     this.autoMorph = false;
     this.morphPhase = 0;
     this.gain = 0.85;
@@ -79,7 +81,7 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
     this.curF3 = 65.41 * 1.0;
     this.curSubF = 65.41 * 0.5;
     this.curMeendF = 65.41 * 1.5;
-    this.curJawari = 0.45;
+    this.curJawari = 0.0;
     this.curSubOm = 0.25;
     this.curTaraf = 0.20;
     this.curMeendMix = 0.0;
@@ -90,7 +92,7 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
     this.curPhaseOff1 = 0.0;
     this.curPhaseOff2 = 0.0;
     this.curXySkew = 0.0;
-    this.curGain = 0.85;
+    this.curGain = 0.0;             // Start at 0 so Start Audio smoothly fades in
 
     // Oscillator phases
     this.phase0 = 0;
@@ -134,6 +136,8 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
       if (msg.phaseOff1 !== undefined) this.targetPhaseOff1 = msg.phaseOff1;
       if (msg.phaseOff2 !== undefined) this.targetPhaseOff2 = msg.phaseOff2;
       if (msg.xySkew !== undefined) this.targetXySkew = msg.xySkew;
+      if (msg.phaseTauSec !== undefined) this.phaseTauSec = Math.max(0.05, msg.phaseTauSec);
+      if (msg.gainTauSec !== undefined) this.gainTauSec = Math.max(0.05, msg.gainTauSec);
       if (msg.autoMorph !== undefined) this.autoMorph = Boolean(msg.autoMorph);
       if (msg.gain !== undefined) this.gain = msg.gain;
       if (msg.galvoCutoff !== undefined) this.galvoCutoff = msg.galvoCutoff;
@@ -162,6 +166,8 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
     // Live Mode portamento / parameter smoothing coefficient
     const tau = this.liveMode ? this.glideSec * 0.35 : 0.012;
     const glideAlpha = 1 - Math.exp(-dt / tau);
+    const phaseAlpha = 1 - Math.exp(-dt / Math.max(0.05, this.phaseTauSec));
+    const gainAlpha = 1 - Math.exp(-dt / Math.max(0.05, this.gainTauSec));
     const fastAlpha = 1 - Math.exp(-dt / 0.03);
 
     const ratios = TUNINGS[this.tuningIdx] || TUNINGS[0];
@@ -237,11 +243,11 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
       curSubF += glideAlpha * (tgtSubF - curSubF);
       curMeendF += glideAlpha * (tgtMeendF - curMeendF);
 
-      curJawari += fastAlpha * (tgtJawari - curJawari);
-      curSubOm += fastAlpha * (tgtSubOm - curSubOm);
-      curTaraf += fastAlpha * (tgtTaraf - curTaraf);
-      curMeendMix += fastAlpha * (tgtMeendMix - curMeendMix);
-      curGain += fastAlpha * (tgtGain - curGain);
+      curJawari += phaseAlpha * (tgtJawari - curJawari);
+      curSubOm += phaseAlpha * (tgtSubOm - curSubOm);
+      curTaraf += phaseAlpha * (tgtTaraf - curTaraf);
+      curMeendMix += phaseAlpha * (tgtMeendMix - curMeendMix);
+      curGain += gainAlpha * (tgtGain - curGain);
 
       // Geometry subtlety parameters (smoothly slewed, with optional slow Auto-Morph)
       let goalCS = tgtCounterSpin;
@@ -253,13 +259,13 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
         goalLiss = 0.5 - 0.5 * Math.cos(morphPhase * 0.71);
         goalTor = 0.5 - 0.5 * Math.cos(morphPhase * 0.47 + 1.2);
       }
-      curCounterSpin += glideAlpha * (goalCS - curCounterSpin);
-      curLissajous += glideAlpha * (goalLiss - curLissajous);
-      curToroid += glideAlpha * (goalTor - curToroid);
-      curPO0 += fastAlpha * (tgtPO0 - curPO0);
-      curPO1 += fastAlpha * (tgtPO1 - curPO1);
-      curPO2 += fastAlpha * (tgtPO2 - curPO2);
-      curXySkew += fastAlpha * (tgtXySkew - curXySkew);
+      curCounterSpin += phaseAlpha * (goalCS - curCounterSpin);
+      curLissajous += phaseAlpha * (goalLiss - curLissajous);
+      curToroid += phaseAlpha * (goalTor - curToroid);
+      curPO0 += phaseAlpha * (tgtPO0 - curPO0);
+      curPO1 += phaseAlpha * (tgtPO1 - curPO1);
+      curPO2 += phaseAlpha * (tgtPO2 - curPO2);
+      curXySkew += phaseAlpha * (tgtXySkew - curXySkew);
 
       p0 += curF0 * twoPi * dt;
       p1 += curF1 * twoPi * dt;

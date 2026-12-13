@@ -27,25 +27,12 @@ body {
 }
 
 .hud-column {
-  position: fixed;
-  top: 10px;
-  bottom: 10px;
-  width: 278px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  overflow-y: auto;
-  z-index: 10;
-  pointer-events: none;
-}
-
-#left-panel {
-  left: 10px;
+  top: 46px;
+  width: 280px;
 }
 
 #right-panel {
-  right: 10px;
-  width: 268px;
+  width: 280px;
 }
 
 .panel {

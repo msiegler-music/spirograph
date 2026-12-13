@@ -4,9 +4,16 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Hypotrochoid X-Y Audio/Visual Synthesizer</title>
+  <link rel="stylesheet" href="./src/styles/hud.css" />
   <link rel="stylesheet" href="./src/styles/main.css" />
 </head>
 <body>
+  <nav id="mode-nav">
+    <a href="./index.html" class="active">Hypotrochoid</a>
+    <a href="./quad-1.html">Quadrature Matrix</a>
+    <a href="./drawing.html">Galvo Vector Lab</a>
+    <a href="./drone.html">Tanpura Drone</a>
+  </nav>
   <canvas id="oscilloscope-canvas"></canvas>
 
   <!-- Left HUD: Geometry, LFO, Speed -->

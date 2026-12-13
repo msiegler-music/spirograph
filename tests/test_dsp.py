@@ -118,26 +118,36 @@ class TestHypotrochoidMath(unittest.TestCase):
         self.assertEqual(total_bytes, 44 + 220500 * 4)
 
     def test_project_structure_and_no_script_processor(self):
+        endpoints = ["index.html", "quad-1.html", "drawing.html", "drone.html"]
         required = [
-            "index.html",
+            *endpoints,
             "src/main.js",
             "src/state/synthState.js",
             "src/dsp/hypotrochoidMath.js",
             "src/audio/hypotrochoid.worklet.js",
+            "src/audio/quadrature.worklet.js",
+            "src/audio/galvo.worklet.js",
+            "src/audio/tanpura.worklet.js",
             "src/audio/audioEngine.js",
             "src/audio/wavExporter.js",
             "src/visuals/oscilloscopeRenderer.js",
             "src/visuals/spectrumRenderer.js",
             "src/ui/controls.js",
+            "src/styles/hud.css",
             "src/styles/main.css",
         ]
         for rel in required:
             path = ROOT / rel
             self.assertTrue(path.exists(), f"Missing required file: {rel}")
-            if rel.startswith("src/"):
-                content = path.read_text(encoding="utf-8")
-                self.assertNotIn("ScriptProcessorNode", content)
-                self.assertNotIn("createScriptProcessor", content)
+            content = path.read_text(encoding="utf-8")
+            self.assertNotIn("ScriptProcessorNode", content, f"Deprecated ScriptProcessorNode in {rel}")
+            self.assertNotIn("createScriptProcessor", content, f"Deprecated createScriptProcessor in {rel}")
+
+        for page in endpoints:
+            html = (ROOT / page).read_text(encoding="utf-8")
+            self.assertIn("src/styles/hud.css", html, f"{page} missing shared hud.css")
+            self.assertIn('id="mode-nav"', html, f"{page} missing top mode-nav bar")
+            self.assertIn('class="eq-slider"', html, f"{page} missing 6-band EQ panel")
 
 
 if __name__ == "__main__":

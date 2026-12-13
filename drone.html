@@ -4,113 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tanpura / Shruti X-Y Laser Drone</title>
+  <link rel="stylesheet" href="./src/styles/hud.css" />
   <style>
-    *, *::before, *::after { box-sizing: border-box; }
-    html, body {
-      margin: 0;
-      padding: 0;
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      background: #000;
-      color: #f3ead8;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      font-size: 12px;
-      user-select: none;
-    }
-    #scope-canvas {
-      position: fixed;
-      inset: 0;
-      width: 100vw;
-      height: 100vh;
-      display: block;
-      z-index: 0;
-    }
-    .hud {
-      position: fixed;
-      top: 10px;
-      bottom: 10px;
-      width: 274px;
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-      overflow-y: auto;
-      z-index: 10;
-      pointer-events: none;
-    }
-    #hud-left { left: 10px; }
-    #hud-right { right: 10px; width: 256px; }
-    .panel {
-      background: rgba(16, 11, 8, 0.82);
-      border: 1px solid rgba(255, 184, 77, 0.32);
-      border-radius: 6px;
-      padding: 9px 10px;
-      backdrop-filter: blur(4px);
-      pointer-events: auto;
-    }
-    .panel h3 {
-      margin: 0 0 8px 0;
-      font-size: 11px;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: #ffc86b;
-      border-bottom: 1px solid rgba(255, 200, 107, 0.18);
-      padding-bottom: 4px;
-    }
-    .row {
-      display: flex;
-      align-items: center;
-      gap: 6px;
-      margin-bottom: 6px;
-    }
-    .row:last-child { margin-bottom: 0; }
-    .row label {
-      width: 74px;
-      flex-shrink: 0;
-      color: #d6c5a9;
-    }
-    input[type="range"] {
-      flex: 1;
-      min-width: 0;
-      accent-color: #ffb84d;
-      cursor: pointer;
-    }
-    select {
-      flex: 1;
-      background: #1f1712;
-      color: #f3ead8;
-      border: 1px solid #5c4630;
-      border-radius: 4px;
-      padding: 3px 5px;
-      font-family: inherit;
-      font-size: 11px;
-    }
-    .val {
-      width: 52px;
-      text-align: right;
-      color: #ffc86b;
-      flex-shrink: 0;
-    }
-    button {
-      background: #261b12;
-      color: #f3ead8;
-      border: 1px solid #6b4f33;
-      border-radius: 4px;
-      padding: 6px 8px;
-      font-family: inherit;
-      font-size: 11px;
-      cursor: pointer;
-    }
-    button:hover {
-      background: #38271a;
-      border-color: #ffb84d;
-    }
-    button.active {
-      background: #5c3a14;
-      border-color: #ffc86b;
-      color: #fff;
-      font-weight: bold;
-    }
     .note-grid {
       display: grid;
       grid-template-columns: repeat(5, 1fr);
@@ -121,49 +16,31 @@
       padding: 4px 2px;
       font-size: 11px;
     }
-    #audio-btn {
-      width: 100%;
-      padding: 8px;
-      font-weight: bold;
-      background: #3b2610;
-      border-color: #ffb84d;
-      color: #ffe7bd;
+    .patch-row {
+      display: flex;
+      gap: 4px;
       margin-bottom: 6px;
     }
-    #audio-btn.live {
-      background: #4f1717;
-      border-color: #ff5c5c;
-      color: #ffe2e2;
+    .patch-row input[type="text"],
+    .patch-row select {
+      flex: 1;
+      min-width: 0;
     }
-    .check-row {
-      display: flex;
-      gap: 10px;
-      margin-top: 4px;
-    }
-    .check-row label {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      cursor: pointer;
-      color: #d6c5a9;
-    }
-    .hint {
+    #patch-status {
       font-size: 10px;
-      color: #b09c80;
-      line-height: 1.35;
-      margin-top: 5px;
+      color: var(--accent-soft);
+      min-height: 13px;
+      text-align: center;
     }
-    .nav-link {
-      display: inline-block;
-      color: #ffc86b;
-      text-decoration: none;
-      font-size: 11px;
-      margin-top: 4px;
-    }
-    .nav-link:hover { text-decoration: underline; }
   </style>
 </head>
 <body>
+  <nav id="mode-nav">
+    <a href="./index.html">Hypotrochoid</a>
+    <a href="./quad-1.html">Quadrature Matrix</a>
+    <a href="./drawing.html">Galvo Vector Lab</a>
+    <a href="./drone.html" class="active">Tanpura Drone</a>
+  </nav>
   <canvas id="scope-canvas"></canvas>
 
   <!-- Left HUD: Tanpura Tuning & Jawari -->
@@ -204,12 +81,12 @@
       <h3>Jawari &amp; Pluck Cycle</h3>
       <div class="row">
         <label for="jawari">Jawari Buzz</label>
-        <input type="range" id="jawari" min="0" max="1" step="0.01" value="0.45" />
-        <span id="jawari-val" class="val">0.45</span>
+        <input type="range" id="jawari" min="0" max="1" step="0.01" value="0.00" />
+        <span id="jawari-val" class="val">0.00</span>
       </div>
       <div class="row">
         <label style="width: auto; flex: 1; display: inline-flex; align-items: center; gap: 5px; cursor: pointer;">
-          <input type="checkbox" id="pluck-mode" checked />
+          <input type="checkbox" id="pluck-mode" />
           <span style="color: #ffc86b;">Tanpura Pluck Cascade</span>
         </label>
       </div>
@@ -232,7 +109,7 @@
         </label>
       </div>
       <div class="row">
-        <label for="glide-sec">Glide Time</label>
+        <label for="glide-sec">Pitch Glide</label>
         <input type="range" id="glide-sec" min="0.1" max="8" step="0.1" value="2.5" />
         <span id="glide-sec-val" class="val">2.5s</span>
       </div>
@@ -285,6 +162,15 @@
         <label for="gain">Output Gain</label>
         <input type="range" id="gain" min="0" max="1.5" step="0.01" value="0.85" />
         <span id="gain-val" class="val">0.85</span>
+      </div>
+      <div class="row">
+        <label for="gain-tau">Gain Glide</label>
+        <input type="range" id="gain-tau" min="0.1" max="12" step="0.1" value="2.5" />
+        <span id="gain-tau-val" class="val">2.5s</span>
+      </div>
+      <div class="btn-row">
+        <button type="button" id="fade-in-btn">Fade In</button>
+        <button type="button" id="fade-out-btn">Fade Out</button>
       </div>
       <div class="row">
         <label for="galvo-lpf">Galvo LPF</label>
@@ -350,13 +236,37 @@
         <input type="range" id="xy-skew" min="-90" max="90" step="1" value="0" />
         <span id="xy-skew-val" class="val">0&deg;</span>
       </div>
+      <div class="row">
+        <label for="phase-tau">Geo/Ph Glide</label>
+        <input type="range" id="phase-tau" min="0.1" max="12" step="0.1" value="3.0" />
+        <span id="phase-tau-val" class="val">3.0s</span>
+      </div>
     </section>
 
     <section class="panel">
-      <h3>Endpoints</h3>
-      <div><a class="nav-link" href="./drawing.html">&larr; Galvo Vector Lab</a></div>
-      <div><a class="nav-link" href="./index.html">&larr; Hypotrochoid Synth</a></div>
-      <div><a class="nav-link" href="./quad-1.html">&larr; Quadrature Matrix (quad-1)</a></div>
+      <h3>6-Band EQ (dB)</h3>
+      <div class="eq-grid">
+        <div class="eq-band"><span class="eq-val" id="eq-val-0">0</span><input type="range" class="eq-slider" data-eq-index="0" min="-40" max="0" step="1" value="0" /><span class="eq-freq">500</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-1">0</span><input type="range" class="eq-slider" data-eq-index="1" min="-40" max="0" step="1" value="0" /><span class="eq-freq">1k</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-2">0</span><input type="range" class="eq-slider" data-eq-index="2" min="-40" max="0" step="1" value="0" /><span class="eq-freq">2k</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-3">0</span><input type="range" class="eq-slider" data-eq-index="3" min="-40" max="0" step="1" value="0" /><span class="eq-freq">4k</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-4">0</span><input type="range" class="eq-slider" data-eq-index="4" min="-40" max="0" step="1" value="0" /><span class="eq-freq">8k</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-5">0</span><input type="range" class="eq-slider" data-eq-index="5" min="-40" max="0" step="1" value="0" /><span class="eq-freq">16k</span></div>
+      </div>
+    </section>
+
+    <section class="panel">
+      <h3>Gliding Patches</h3>
+      <div class="patch-row">
+        <input type="text" id="patch-name" placeholder="Patch name..." />
+        <button type="button" id="patch-save">Save</button>
+      </div>
+      <div class="patch-row">
+        <select id="patch-list"></select>
+        <button type="button" id="patch-load">Load</button>
+        <button type="button" id="patch-delete">Del</button>
+      </div>
+      <div id="patch-status"></div>
     </section>
   </aside>
 
@@ -368,7 +278,7 @@
       tuningIdx: 0,
       tonicHz: 65.4,
       detuneCents: 4.5,
-      jawari: 0.45,
+      jawari: 0.0,
       subOm: 0.25,
       taraf: 0.20,
       meendMix: 0.0,
@@ -383,8 +293,10 @@
       phaseOff1: 0,
       phaseOff2: 0,
       xySkew: 0,
+      phaseTauSec: 3.0,
+      gainTauSec: 2.5,
       autoMorph: false,
-      pluckMode: true,
+      pluckMode: false,
       cycleHz: 0.22,
       gain: 0.85,
       galvoCutoff: 1200,
@@ -394,8 +306,11 @@
       swapXY: false,
     };
 
+    const EQ_FREQS = [500, 1000, 2000, 4000, 8000, 16000];
+    const eqSliders = Array.from(document.querySelectorAll('.eq-slider'));
     let audioCtx = null;
     let workletNode = null;
+    let eqNodes = [];
     let analyserL = null;
     let analyserR = null;
     let isPlaying = false;
@@ -424,6 +339,8 @@
         phaseOff1: (state.phaseOff1 * Math.PI) / 180,
         phaseOff2: (state.phaseOff2 * Math.PI) / 180,
         xySkew: (state.xySkew * Math.PI) / 180,
+        phaseTauSec: state.phaseTauSec,
+        gainTauSec: state.gainTauSec,
         autoMorph: state.autoMorph,
         pluckMode: state.pluckMode,
         cycleHz: state.cycleHz,
@@ -442,6 +359,7 @@
         if (audioCtx) await audioCtx.close();
         audioCtx = null;
         workletNode = null;
+        eqNodes = [];
         analyserL = null;
         analyserR = null;
         isPlaying = false;
@@ -452,22 +370,36 @@
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           audioCtx = new AudioCtx();
           if (audioCtx.state === 'suspended') await audioCtx.resume();
-          await audioCtx.audioWorklet.addModule(new URL('./src/audio/tanpura.worklet.js', import.meta.url));
+          await audioCtx.audioWorklet.addModule(new URL(`./src/audio/tanpura.worklet.js?t=${Date.now()}`, import.meta.url));
           workletNode = new AudioWorkletNode(audioCtx, 'tanpura-drone-processor', {
             numberOfInputs: 0,
             numberOfOutputs: 1,
             outputChannelCount: [2],
           });
 
-          // Split L/R into two AnalyserNodes so the canvas renders the exact live X-Y output
+          eqNodes = EQ_FREQS.map((freq, idx) => {
+            const f = audioCtx.createBiquadFilter();
+            f.type = 'peaking';
+            f.frequency.value = freq;
+            f.Q.value = 1.41;
+            f.gain.value = Number(eqSliders[idx].value);
+            return f;
+          });
+          let prev = workletNode;
+          for (const eq of eqNodes) {
+            prev.connect(eq);
+            prev = eq;
+          }
+
+          // Split L/R after EQ into two AnalyserNodes so canvas renders the live X-Y output
           const splitter = audioCtx.createChannelSplitter(2);
           analyserL = audioCtx.createAnalyser();
           analyserR = audioCtx.createAnalyser();
           analyserL.fftSize = 1024;
           analyserR.fftSize = 1024;
 
-          workletNode.connect(audioCtx.destination);
-          workletNode.connect(splitter);
+          prev.connect(audioCtx.destination);
+          prev.connect(splitter);
           splitter.connect(analyserL, 0);
           splitter.connect(analyserR, 1);
 
@@ -540,6 +472,16 @@
       state.swapXY = e.target.checked;
       syncWorklet();
     });
+    eqSliders.forEach((slider, idx) => {
+      slider.addEventListener('input', () => {
+        const val = Number(slider.value);
+        const lbl = document.getElementById(`eq-val-${idx}`);
+        if (lbl) lbl.textContent = String(val);
+        if (eqNodes[idx] && audioCtx) {
+          eqNodes[idx].gain.setTargetAtTime(val, audioCtx.currentTime, 0.01);
+        }
+      });
+    });
 
     bindRange('tonic-hz', 'tonicHz', (v) => `${v.toFixed(1)}Hz`);
     bindRange('detune', 'detuneCents', (v) => `${v.toFixed(1)}c`);
@@ -555,9 +497,189 @@
     bindRange('phase-1', 'phaseOff1', (v) => `${v}°`);
     bindRange('phase-2', 'phaseOff2', (v) => `${v}°`);
     bindRange('xy-skew', 'xySkew', (v) => `${v}°`);
+    bindRange('phase-tau', 'phaseTauSec', (v) => `${v.toFixed(1)}s`);
     bindRange('cycle-hz', 'cycleHz', (v) => `${v.toFixed(2)}Hz`);
     bindRange('gain', 'gain', (v) => v.toFixed(2));
+    bindRange('gain-tau', 'gainTauSec', (v) => `${v.toFixed(1)}s`);
     bindRange('galvo-lpf', 'galvoCutoff', (v) => `${v}Hz`);
+
+    const gainInput = document.getElementById('gain');
+    const gainVal = document.getElementById('gain-val');
+    document.getElementById('fade-in-btn').addEventListener('click', () => {
+      state.gain = 0.85;
+      gainInput.value = '0.85';
+      gainVal.textContent = '0.85';
+      syncWorklet();
+    });
+    document.getElementById('fade-out-btn').addEventListener('click', () => {
+      state.gain = 0.0;
+      gainInput.value = '0.00';
+      gainVal.textContent = '0.00';
+      syncWorklet();
+    });
+
+    // --- Named Gliding Patches (localStorage) ---
+    const PATCH_KEY = 'tanpura_drone_patches_v1';
+    const DEFAULT_PATCHES = {
+      'Classic Pa-Sa Shruti': {
+        tuningIdx: 0, tonicHz: 65.4, detuneCents: 4.5, jawari: 0.0, pluckMode: false, cycleHz: 0.22,
+        subOm: 0.25, taraf: 0.20, meendMix: 0.0, meendRatio: 1.5, autoMeend: false,
+        counterSpin: 1.0, lissajous: 0.0, toroid: 0.0, autoMorph: false,
+        phaseOff0: 0, phaseOff1: 0, phaseOff2: 0, xySkew: 0, eq: [0, 0, 0, 0, 0, 0],
+      },
+      'Midnight Malkauns Star': {
+        tuningIdx: 6, tonicHz: 55.0, detuneCents: 3.0, jawari: 0.25, pluckMode: true, cycleHz: 0.18,
+        subOm: 0.45, taraf: 0.30, meendMix: 0.35, meendRatio: 1.33333, autoMeend: true,
+        counterSpin: -0.85, lissajous: 0.15, toroid: 0.20, autoMorph: false,
+        phaseOff0: 45, phaseOff1: 120, phaseOff2: 0, xySkew: 12, eq: [0, 0, -3, -6, -10, -14],
+      },
+      '3D Toroid Yaman': {
+        tuningIdx: 5, tonicHz: 73.4, detuneCents: 6.0, jawari: 0.35, pluckMode: false, cycleHz: 0.22,
+        subOm: 0.30, taraf: 0.40, meendMix: 0.30, meendRatio: 1.5, autoMeend: true,
+        counterSpin: 0.2, lissajous: 0.25, toroid: 0.75, autoMorph: false,
+        phaseOff0: 90, phaseOff1: 180, phaseOff2: 270, xySkew: 25, eq: [0, -2, -4, -6, -8, -12],
+      },
+      'Cosmic Lissajous 7th': {
+        tuningIdx: 9, tonicHz: 65.4, detuneCents: 2.5, jawari: 0.20, pluckMode: false, cycleHz: 0.25,
+        subOm: 0.20, taraf: 0.35, meendMix: 0.0, meendRatio: 1.5, autoMeend: false,
+        counterSpin: -0.4, lissajous: 0.85, toroid: 0.35, autoMorph: true,
+        phaseOff0: 30, phaseOff1: 90, phaseOff2: 150, xySkew: -20, eq: [0, 0, -2, -4, -8, -12],
+      },
+    };
+
+    const patchNameInput = document.getElementById('patch-name');
+    const patchListSelect = document.getElementById('patch-list');
+    const patchStatus = document.getElementById('patch-status');
+
+    function getPatches() {
+      try {
+        const raw = localStorage.getItem(PATCH_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed && typeof parsed === 'object' && Object.keys(parsed).length > 0) return parsed;
+      } catch {}
+      return structuredClone(DEFAULT_PATCHES);
+    }
+
+    function setPatches(p) {
+      try { localStorage.setItem(PATCH_KEY, JSON.stringify(p)); } catch {}
+    }
+
+    function refreshPatchList(selected = '') {
+      const patches = getPatches();
+      const names = Object.keys(patches).sort((a, b) => a.localeCompare(b));
+      patchListSelect.innerHTML = '';
+      for (const name of names) {
+        const opt = document.createElement('option');
+        opt.value = name;
+        opt.textContent = name;
+        if (name === selected) opt.selected = true;
+        patchListSelect.appendChild(opt);
+      }
+    }
+
+    function setSlider(id, val, fmt) {
+      const inp = document.getElementById(id);
+      const lbl = document.getElementById(`${id}-val`);
+      if (inp) inp.value = String(val);
+      if (lbl) lbl.textContent = fmt(val);
+    }
+
+    function applyPatch(p) {
+      Object.assign(state, {
+        tuningIdx: p.tuningIdx ?? state.tuningIdx,
+        tonicHz: p.tonicHz ?? state.tonicHz,
+        detuneCents: p.detuneCents ?? state.detuneCents,
+        jawari: p.jawari ?? state.jawari,
+        pluckMode: p.pluckMode ?? state.pluckMode,
+        cycleHz: p.cycleHz ?? state.cycleHz,
+        subOm: p.subOm ?? state.subOm,
+        taraf: p.taraf ?? state.taraf,
+        meendMix: p.meendMix ?? state.meendMix,
+        meendRatio: p.meendRatio ?? state.meendRatio,
+        autoMeend: p.autoMeend ?? state.autoMeend,
+        counterSpin: p.counterSpin ?? state.counterSpin,
+        lissajous: p.lissajous ?? state.lissajous,
+        toroid: p.toroid ?? state.toroid,
+        autoMorph: p.autoMorph ?? state.autoMorph,
+        phaseOff0: p.phaseOff0 ?? state.phaseOff0,
+        phaseOff1: p.phaseOff1 ?? state.phaseOff1,
+        phaseOff2: p.phaseOff2 ?? state.phaseOff2,
+        xySkew: p.xySkew ?? state.xySkew,
+      });
+
+      document.getElementById('tuning').value = String(state.tuningIdx);
+      document.getElementById('pluck-mode').checked = state.pluckMode;
+      document.getElementById('auto-meend').checked = state.autoMeend;
+      document.getElementById('auto-morph').checked = state.autoMorph;
+
+      setSlider('tonic-hz', state.tonicHz, (v) => `${v.toFixed(1)}Hz`);
+      setSlider('detune', state.detuneCents, (v) => `${v.toFixed(1)}c`);
+      setSlider('jawari', state.jawari, (v) => v.toFixed(2));
+      setSlider('cycle-hz', state.cycleHz, (v) => `${v.toFixed(2)}Hz`);
+      setSlider('sub-om', state.subOm, (v) => v.toFixed(2));
+      setSlider('taraf', state.taraf, (v) => v.toFixed(2));
+      setSlider('meend-mix', state.meendMix, (v) => v.toFixed(2));
+      setSlider('counter-spin', state.counterSpin, (v) => v.toFixed(2));
+      setSlider('lissajous', state.lissajous, (v) => v.toFixed(2));
+      setSlider('toroid', state.toroid, (v) => v.toFixed(2));
+      setSlider('phase-0', state.phaseOff0, (v) => `${v}°`);
+      setSlider('phase-1', state.phaseOff1, (v) => `${v}°`);
+      setSlider('phase-2', state.phaseOff2, (v) => `${v}°`);
+      setSlider('xy-skew', state.xySkew, (v) => `${v}°`);
+
+      if (Array.isArray(p.eq)) {
+        eqSliders.forEach((s, idx) => {
+          const val = p.eq[idx] ?? 0;
+          s.value = String(val);
+          const lbl = document.getElementById(`eq-val-${idx}`);
+          if (lbl) lbl.textContent = String(val);
+          if (eqNodes[idx] && audioCtx) {
+            eqNodes[idx].gain.setTargetAtTime(val, audioCtx.currentTime, 0.05);
+          }
+        });
+      }
+      syncWorklet();
+    }
+
+    function savePatch() {
+      const name = patchNameInput.value.trim();
+      if (!name) { patchStatus.textContent = 'Enter a patch name first'; return; }
+      const patches = getPatches();
+      patches[name] = {
+        tuningIdx: state.tuningIdx, tonicHz: state.tonicHz, detuneCents: state.detuneCents,
+        jawari: state.jawari, pluckMode: state.pluckMode, cycleHz: state.cycleHz,
+        subOm: state.subOm, taraf: state.taraf, meendMix: state.meendMix,
+        meendRatio: state.meendRatio, autoMeend: state.autoMeend,
+        counterSpin: state.counterSpin, lissajous: state.lissajous, toroid: state.toroid,
+        autoMorph: state.autoMorph, phaseOff0: state.phaseOff0, phaseOff1: state.phaseOff1,
+        phaseOff2: state.phaseOff2, xySkew: state.xySkew,
+        eq: eqSliders.map((s) => Number(s.value)),
+      };
+      setPatches(patches);
+      refreshPatchList(name);
+      patchStatus.textContent = `Saved "${name}"`;
+    }
+
+    document.getElementById('patch-save').addEventListener('click', savePatch);
+    patchNameInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') savePatch(); });
+    document.getElementById('patch-load').addEventListener('click', () => {
+      const name = patchListSelect.value;
+      const patches = getPatches();
+      if (!name || !patches[name]) return;
+      applyPatch(patches[name]);
+      patchNameInput.value = name;
+      patchStatus.textContent = `Gliding to "${name}"`;
+    });
+    document.getElementById('patch-delete').addEventListener('click', () => {
+      const name = patchListSelect.value;
+      const patches = getPatches();
+      if (!name || !patches[name]) return;
+      delete patches[name];
+      setPatches(patches);
+      refreshPatchList();
+      patchStatus.textContent = `Deleted "${name}"`;
+    });
+    refreshPatchList();
     bindRange('persistence', 'persistence', (v) => `${v}ms`);
 
     function resize() {
@@ -585,7 +707,7 @@
         analyserL.getFloatTimeDomainData(bufL);
         analyserR.getFloatTimeDomainData(bufR);
 
-        ctx.strokeStyle = '#ffb84d';
+        ctx.strokeStyle = '#38ff7a';
         ctx.lineWidth = 1.6;
         ctx.beginPath();
         for (let i = 0; i < bufL.length; i++) {
@@ -596,7 +718,7 @@
         }
         ctx.stroke();
       } else {
-        ctx.fillStyle = 'rgba(255, 200, 107, 0.5)';
+        ctx.fillStyle = 'rgba(158, 232, 181, 0.65)';
         ctx.font = '13px monospace';
         ctx.textAlign = 'center';
         ctx.fillText('Click "Start Tanpura Drone" to ignite the live X-Y laser mandala', cx, cy);

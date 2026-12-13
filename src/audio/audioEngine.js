@@ -44,7 +44,7 @@ export class AudioEngine {
       await this.ctx.resume();
     }
 
-    const workletUrl = new URL('./hypotrochoid.worklet.js', import.meta.url);
+    const workletUrl = new URL(`./hypotrochoid.worklet.js?t=${Date.now()}`, import.meta.url);
     await this.ctx.audioWorklet.addModule(workletUrl);
 
     this.workletNode = new AudioWorkletNode(this.ctx, 'hypotrochoid-processor', {

@@ -3,118 +3,38 @@
 <head>
   <title>Quadrature Oscillator Synthesizer</title>
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="stylesheet" href="./src/styles/hud.css" />
   <style>
-    body { 
-      margin: 0; 
-      overflow: hidden;
-      background-color: #000;
-      font-family: monospace;
-      color: white;
-    }
-    canvas { 
-      display: block; 
-    }
-    #controls-wrapper {
-        position: absolute;
-        top: 10px;
-        left: 10px;
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-    }
-    .controls { 
-      background-color: rgba(0,0,0,0.7);
-      padding: 10px;
-      border-radius: 8px;
-    }
-    .control-group { margin-bottom: 10px; }
-    .control-group h4 { margin: 0 0 10px 0; text-align: center; border-bottom: 1px solid #444; padding-bottom: 5px; }
+    .control-group { margin-bottom: 8px; }
+    .control-group:last-child { margin-bottom: 0; }
     .param-grid {
-        display: grid;
-        grid-template-columns: auto 1fr auto auto;
-        gap: 5px 10px;
-        align-items: center;
+      display: grid;
+      grid-template-columns: 44px 1fr 38px 18px;
+      gap: 4px 6px;
+      align-items: center;
     }
-    .param-grid label { text-align: right; }
-    .param-grid input[type="range"] { width: 120px; }
-    .param-grid span { width: 50px; }
+    .param-grid label { text-align: right; color: var(--text-muted); }
+    .param-grid span { text-align: right; color: var(--accent-soft); }
     #lfo-panel .param-grid {
-         grid-template-columns: auto 1fr auto;
-    }
-
-    #mapping-matrix {
-        margin-top: 15px;
+      grid-template-columns: 44px 1fr 48px;
     }
     .matrix-grid {
-        display: grid;
-        grid-template-columns: 50px 1fr 1fr;
-        gap: 10px;
-        text-align: center;
+      display: grid;
+      grid-template-columns: 42px 1fr 1fr;
+      gap: 6px;
+      text-align: center;
+      align-items: center;
     }
     .matrix-cell {
-        background-color: #222;
-        padding: 5px;
-        border-radius: 4px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      padding: 4px;
+      border-radius: 4px;
     }
     .matrix-cell label {
-        display: inline-block;
-        width: 30px;
-    }
-    .matrix-cell select {
-        background: #444;
-        color: white;
-        border: 1px solid #666;
-    }
-
-    #presentation-controls {
-      position: absolute;
-      top: 10px;
-      right: 10px;
-      width: 240px;
-    }
-    .eq-section {
-      margin-top: 12px;
-      border-top: 1px solid #444;
-      padding-top: 8px;
-    }
-    .eq-section h4 {
-      margin: 0 0 8px 0;
-      text-align: center;
-    }
-    .eq-grid {
-      display: grid;
-      grid-template-columns: repeat(6, 1fr);
-      gap: 4px;
-      text-align: center;
-    }
-    .eq-band {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-    }
-    .eq-slider {
-      writing-mode: vertical-lr;
-      direction: rtl;
-      height: 80px;
-      width: 20px;
-    }
-    .eq-val {
-      font-size: 10px;
-      color: #8f8;
-    }
-    .eq-freq {
-      font-size: 10px;
-      color: #aaa;
-    }
-    .patch-section {
-      margin-top: 12px;
-      border-top: 1px solid #444;
-      padding-top: 8px;
-    }
-    .patch-section h4 {
-      margin: 0 0 8px 0;
-      text-align: center;
+      display: inline-block;
+      width: 26px;
+      color: var(--text-muted);
     }
     .patch-row {
       display: flex;
@@ -125,40 +45,26 @@
     .patch-row select {
       flex: 1;
       min-width: 0;
-      background: #222;
-      color: #fff;
-      border: 1px solid #555;
-      border-radius: 3px;
-      padding: 3px 5px;
-      font-family: monospace;
-      font-size: 11px;
-    }
-    .patch-row button {
-      background: #333;
-      color: #fff;
-      border: 1px solid #666;
-      border-radius: 3px;
-      padding: 3px 7px;
-      font-family: monospace;
-      font-size: 11px;
-      cursor: pointer;
-    }
-    .patch-row button:hover {
-      background: #444;
     }
     #patch-status {
       font-size: 10px;
-      color: #8f8;
+      color: var(--accent-soft);
       min-height: 13px;
       text-align: center;
     }
   </style>
 </head>
 <body>
+  <nav id="mode-nav">
+    <a href="./index.html">Hypotrochoid</a>
+    <a href="./quad-1.html" class="active">Quadrature Matrix</a>
+    <a href="./drawing.html">Galvo Vector Lab</a>
+    <a href="./drone.html">Tanpura Drone</a>
+  </nav>
   <canvas id="main-canvas"></canvas>
 
-  <div id="controls-wrapper">
-    <div id="osc-params" class="controls">
+  <aside id="hud-left" class="hud">
+    <div id="osc-params" class="panel">
       <div class="control-group">
         <h4>Oscillator 1 (f1)</h4>
         <div class="param-grid">
@@ -185,7 +91,7 @@
       </div>
     </div>
     
-    <div id="lfo-panel" class="controls">
+    <div id="lfo-panel" class="panel">
        <h4>LFO</h4>
         <div id="lfo-controls" class="param-grid">
             <label>Wave:</label> <select id="lfo-wave"><option>sine</option><option>square</option><option>triangle</option><option>sawtooth</option></select><span></span>
@@ -194,7 +100,7 @@
         </div>
     </div>
     
-     <div id="mapping-matrix" class="controls">
+     <div id="mapping-matrix" class="panel">
         <h4>Mapping Matrix</h4>
         <div class="matrix-grid">
             <div></div><div><b>Osc 1</b></div><div><b>Osc 2</b></div>
@@ -220,65 +126,78 @@
             </div>
         </div>
     </div>
-  </div>
+  </aside>
   
-  <div id="presentation-controls" class="controls" style="position: absolute; top: 10px; right: 10px;">
-      Volume: <input type="range" id="vol" min="0" max="1" value="1" step="0.01"><br>
-      Persistence (ms): <input type="range" id="p" min="0" max="1000" value="200"><br>
-      <button id="audioToggle">Start Audio</button>
+  <aside id="hud-right" class="hud">
+    <section class="panel">
+      <h3>Audio &amp; Visual</h3>
+      <div class="btn-row">
+        <button id="audioToggle">Start Audio</button>
+      </div>
+      <div class="row">
+        <label for="vol">Volume</label>
+        <input type="range" id="vol" min="0" max="1" value="1" step="0.01">
+        <span id="vol-val" class="val">1.00</span>
+      </div>
+      <div class="row">
+        <label for="p">Persist (ms)</label>
+        <input type="range" id="p" min="0" max="1000" value="200">
+        <span id="p-val" class="val">200ms</span>
+      </div>
+    </section>
 
-      <div class="eq-section">
-        <h4>6-Band EQ (dB)</h4>
-        <div class="eq-grid">
-          <div class="eq-band">
-            <span class="eq-val" id="eq-val-0">0</span>
-            <input type="range" class="eq-slider" data-eq-index="0" min="-40" max="0" step="1" value="0">
-            <span class="eq-freq">500</span>
-          </div>
-          <div class="eq-band">
-            <span class="eq-val" id="eq-val-1">0</span>
-            <input type="range" class="eq-slider" data-eq-index="1" min="-40" max="0" step="1" value="0">
-            <span class="eq-freq">1k</span>
-          </div>
-          <div class="eq-band">
-            <span class="eq-val" id="eq-val-2">0</span>
-            <input type="range" class="eq-slider" data-eq-index="2" min="-40" max="0" step="1" value="0">
-            <span class="eq-freq">2k</span>
-          </div>
-          <div class="eq-band">
-            <span class="eq-val" id="eq-val-3">0</span>
-            <input type="range" class="eq-slider" data-eq-index="3" min="-40" max="0" step="1" value="0">
-            <span class="eq-freq">4k</span>
-          </div>
-          <div class="eq-band">
-            <span class="eq-val" id="eq-val-4">0</span>
-            <input type="range" class="eq-slider" data-eq-index="4" min="-40" max="0" step="1" value="0">
-            <span class="eq-freq">8k</span>
-          </div>
-          <div class="eq-band">
-            <span class="eq-val" id="eq-val-5">0</span>
-            <input type="range" class="eq-slider" data-eq-index="5" min="-40" max="0" step="1" value="0">
-            <span class="eq-freq">16k</span>
-          </div>
+    <section class="panel">
+      <h3>6-Band EQ (dB)</h3>
+      <div class="eq-grid">
+        <div class="eq-band">
+          <span class="eq-val" id="eq-val-0">0</span>
+          <input type="range" class="eq-slider" data-eq-index="0" min="-40" max="0" step="1" value="0">
+          <span class="eq-freq">500</span>
+        </div>
+        <div class="eq-band">
+          <span class="eq-val" id="eq-val-1">0</span>
+          <input type="range" class="eq-slider" data-eq-index="1" min="-40" max="0" step="1" value="0">
+          <span class="eq-freq">1k</span>
+        </div>
+        <div class="eq-band">
+          <span class="eq-val" id="eq-val-2">0</span>
+          <input type="range" class="eq-slider" data-eq-index="2" min="-40" max="0" step="1" value="0">
+          <span class="eq-freq">2k</span>
+        </div>
+        <div class="eq-band">
+          <span class="eq-val" id="eq-val-3">0</span>
+          <input type="range" class="eq-slider" data-eq-index="3" min="-40" max="0" step="1" value="0">
+          <span class="eq-freq">4k</span>
+        </div>
+        <div class="eq-band">
+          <span class="eq-val" id="eq-val-4">0</span>
+          <input type="range" class="eq-slider" data-eq-index="4" min="-40" max="0" step="1" value="0">
+          <span class="eq-freq">8k</span>
+        </div>
+        <div class="eq-band">
+          <span class="eq-val" id="eq-val-5">0</span>
+          <input type="range" class="eq-slider" data-eq-index="5" min="-40" max="0" step="1" value="0">
+          <span class="eq-freq">16k</span>
         </div>
       </div>
+    </section>
 
-      <div class="patch-section">
-        <h4>Patches</h4>
-        <div class="patch-row">
-          <input type="text" id="patch-name" placeholder="Patch name...">
-          <button type="button" id="patch-save">Save</button>
-        </div>
-        <div class="patch-row">
-          <select id="patch-list"></select>
-          <button type="button" id="patch-load">Load</button>
-          <button type="button" id="patch-delete">Del</button>
-        </div>
-        <div id="patch-status"></div>
+    <section class="panel">
+      <h3>Patches</h3>
+      <div class="patch-row">
+        <input type="text" id="patch-name" placeholder="Patch name...">
+        <button type="button" id="patch-save">Save</button>
       </div>
-  </div>
+      <div class="patch-row">
+        <select id="patch-list"></select>
+        <button type="button" id="patch-load">Load</button>
+        <button type="button" id="patch-delete">Del</button>
+      </div>
+      <div id="patch-status"></div>
+    </section>
+  </aside>
 
-  <script>
+  <script type="module">
     (function() {
         // --- DOM Elements ---
         const canvas = document.getElementById('main-canvas'), ctx = canvas.getContext('2d');
@@ -316,14 +235,16 @@
         const patchDeleteBtn = document.getElementById('patch-delete');
         const patchStatus = document.getElementById('patch-status');
 
+        const WAVE_TO_CODE = { sine: 0, square: 1, triangle: 2, sawtooth: 3 };
+        const MAP_TO_CODE = { '0': 0, 'k': 1, '1-k': 2, 'k-1': 3 };
+
         // --- State Variables ---
-        let audioCtx, scriptProcessor, gainNode, eqNodes = [];
+        let audioCtx, workletNode, gainNode, eqNodes = [];
         let isAudioPlaying = false;
-        let audioPhase1 = 0, audioPhase2 = 0;
         let visualPhase1 = 0, visualPhase2 = 0;
         let lastX = 0, lastY = 0, lastTime = 0;
 
-        // --- Audio Generation ---
+        // --- Mapping Helper (for visual preview) ---
         function getMappingValue(selection, k) {
             switch(selection) {
                 case '0': return 0;
@@ -334,46 +255,35 @@
             return 0;
         }
 
-        function audioProcessCallback(event) {
-            const outputL = event.outputBuffer.getChannelData(0);
-            const outputR = event.outputBuffer.getChannelData(1);
-            const sampleRate = audioCtx.sampleRate;
-            const time = audioCtx.currentTime;
-
-            for (let i = 0; i < outputL.length; i++) {
-                const sampleTime = time + i / sampleRate;
-                const lfoVal = calculateLfo(sampleTime);
-
-                const f1 = getFreqFromControls('f1', lfoVal);
-                const f2 = getFreqFromControls('f2', lfoVal);
-                
-                const phaseOffset1 = getPhaseFromControls('f1', lfoVal);
-                const phaseOffset2 = getPhaseFromControls('f2', lfoVal);
-
-                audioPhase1 += (f1 * 2 * Math.PI) / sampleRate;
-                audioPhase2 += (f2 * 2 * Math.PI) / sampleRate;
-                
-                const k_base = +params.k.value / 100.0;
-                const k = Math.max(0, Math.min(1, k_base + (params.lfo_k_enable.checked ? lfoVal / 100.0 : 0)));
-
-                const f1_sin = Math.sin(audioPhase1 + phaseOffset1), f1_cos = Math.cos(audioPhase1 + phaseOffset1);
-                const f2_sin = Math.sin(audioPhase2 + phaseOffset2), f2_cos = Math.cos(audioPhase2 + phaseOffset2);
-                
-                let x = 0, y = 0;
-                x += f1_sin * getMappingValue(mappings.x_sin_1.value, k);
-                x += f1_cos * getMappingValue(mappings.x_cos_1.value, k);
-                x += f2_sin * getMappingValue(mappings.x_sin_2.value, k);
-                x += f2_cos * getMappingValue(mappings.x_cos_2.value, k);
-                
-                y += f1_sin * getMappingValue(mappings.y_sin_1.value, k);
-                y += f1_cos * getMappingValue(mappings.y_cos_1.value, k);
-                y += f2_sin * getMappingValue(mappings.y_sin_2.value, k);
-                y += f2_cos * getMappingValue(mappings.y_cos_2.value, k);
-
-                const norm = 2.0; 
-                outputL[i] = x / norm;
-                outputR[i] = y / norm;
-            }
+        function syncWorklet() {
+            if (!workletNode) return;
+            workletNode.port.postMessage({
+                f1Note: +params.f1_note.value,
+                f1Oct: +params.f1_oct.value,
+                f1Semi: +params.f1_semi.value,
+                f1PhaseDeg: +params.f1_phase.value,
+                f2Note: +params.f2_note.value,
+                f2Oct: +params.f2_oct.value,
+                f2Semi: +params.f2_semi.value,
+                f2PhaseDeg: +params.f2_phase.value,
+                kBase: +params.k.value / 100.0,
+                lfoWave: WAVE_TO_CODE[params.lfo_wave.value] ?? 0,
+                lfoRate: +params.lfo_rate.value,
+                lfoDepth: +params.lfo_depth.value,
+                lfoF1Semi: params.lfo_f1_semi_enable.checked,
+                lfoF1Phase: params.lfo_f1_phase_enable.checked,
+                lfoF2Semi: params.lfo_f2_semi_enable.checked,
+                lfoF2Phase: params.lfo_f2_phase_enable.checked,
+                lfoK: params.lfo_k_enable.checked,
+                mXSin1: MAP_TO_CODE[mappings.x_sin_1.value] ?? 0,
+                mXCos1: MAP_TO_CODE[mappings.x_cos_1.value] ?? 0,
+                mXSin2: MAP_TO_CODE[mappings.x_sin_2.value] ?? 0,
+                mXCos2: MAP_TO_CODE[mappings.x_cos_2.value] ?? 0,
+                mYSin1: MAP_TO_CODE[mappings.y_sin_1.value] ?? 0,
+                mYCos1: MAP_TO_CODE[mappings.y_cos_1.value] ?? 0,
+                mYSin2: MAP_TO_CODE[mappings.y_sin_2.value] ?? 0,
+                mYCos2: MAP_TO_CODE[mappings.y_cos_2.value] ?? 0,
+            });
         }
 
         // --- LFO ---
@@ -393,16 +303,21 @@
         // --- App Logic ---
         async function toggleAudio() {
             if (isAudioPlaying) {
-                if(scriptProcessor) scriptProcessor.disconnect();
+                if (workletNode) workletNode.disconnect();
                 if (audioCtx) await audioCtx.close();
-                audioCtx = null; eqNodes = []; isAudioPlaying = false;
+                audioCtx = null; workletNode = null; eqNodes = []; isAudioPlaying = false;
                 audioToggleButton.textContent = 'Start Audio';
+                audioToggleButton.classList.remove('active');
             } else {
                 try {
                     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
                     if (audioCtx.state === 'suspended') await audioCtx.resume();
-                    scriptProcessor = audioCtx.createScriptProcessor(4096, 0, 2);
-                    scriptProcessor.onaudioprocess = audioProcessCallback;
+                    await audioCtx.audioWorklet.addModule(new URL(`./src/audio/quadrature.worklet.js?t=${Date.now()}`, import.meta.url));
+                    workletNode = new AudioWorkletNode(audioCtx, 'quadrature-matrix-processor', {
+                        numberOfInputs: 0,
+                        numberOfOutputs: 1,
+                        outputChannelCount: [2],
+                    });
                     gainNode = audioCtx.createGain();
 
                     eqNodes = eqFrequencies.map((freq, idx) => {
@@ -414,7 +329,7 @@
                         return filter;
                     });
 
-                    let prevNode = scriptProcessor;
+                    let prevNode = workletNode;
                     prevNode.connect(gainNode);
                     prevNode = gainNode;
                     for (const eq of eqNodes) {
@@ -422,10 +337,11 @@
                         prevNode = eq;
                     }
                     prevNode.connect(audioCtx.destination);
-                    
-                    updateAllDisplays();
+
                     isAudioPlaying = true;
                     audioToggleButton.textContent = 'Stop Audio';
+                    audioToggleButton.classList.add('active');
+                    updateAllDisplays();
                 } catch(e) {
                     console.error("Error setting up audio:", e);
                 }
@@ -464,15 +380,23 @@
             document.getElementById('k_val').textContent = (+params.k.value/100).toFixed(2);
             document.getElementById('lfo-rate-val').textContent = (+params.lfo_rate.value).toFixed(2) + 'Hz';
             document.getElementById('lfo-depth-val').textContent = (+params.lfo_depth.value).toFixed(1);
+            document.getElementById('vol-val').textContent = (+params.vol.value).toFixed(2);
+            document.getElementById('p-val').textContent = params.p.value + 'ms';
 
-            if(gainNode) gainNode.gain.value = +params.vol.value;
+            if (gainNode && audioCtx) {
+                gainNode.gain.setTargetAtTime(+params.vol.value, audioCtx.currentTime, 0.01);
+            }
 
             eqSliders.forEach((slider, idx) => {
                 const val = +slider.value;
                 const label = document.getElementById(`eq-val-${idx}`);
                 if (label) label.textContent = val;
-                if (eqNodes[idx]) eqNodes[idx].gain.value = val;
+                if (eqNodes[idx] && audioCtx) {
+                    eqNodes[idx].gain.setTargetAtTime(val, audioCtx.currentTime, 0.01);
+                }
             });
+
+            syncWorklet();
         }
 
         function mainLoop(currentTime) {
@@ -499,7 +423,7 @@
             const alpha = persistence > 0 ? Math.min(1, dt / (persistence / 1000)) : 1;
             ctx.fillStyle = `rgba(0, 0, 0, ${alpha})`; ctx.fillRect(0, 0, canvas.width, canvas.height); ctx.restore();
             
-            ctx.strokeStyle = '#fff';
+            ctx.strokeStyle = '#38ff7a';
             ctx.lineWidth = 1.5;
             ctx.beginPath();
             ctx.moveTo(lastX, lastY);

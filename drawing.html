@@ -119,7 +119,10 @@
   <!-- Right HUD: DC-Coupled Output, 6-Band EQ, Patches -->
   <aside id="hud-right" class="hud">
     <section class="panel">
-      <h3>DC-Coupled Output</h3>
+      <div class="panel-head">
+        <h3>DC-Coupled Output</h3>
+        <button type="button" class="mini-btn panel-reset-btn">Reset</button>
+      </div>
       <button type="button" id="audio-btn">Start Audio</button>
       <div class="row">
         <label for="gain">Output Gain</label>
@@ -224,6 +227,7 @@
       bindEqControls,
       bindPolarityControls,
       initPatchManager,
+      attachRightPanelResets,
     } from './src/ui/suiteCommon.js';
 
     const canvas = document.getElementById('galvo-canvas');
@@ -1044,6 +1048,7 @@
     bindRange('galvo-lpf', 'galvoCutoff', (v) => `${v}Hz`);
     bindRange('corner-dwell', 'cornerDwell', (v) => String(v));
     bindRange('persistence', 'persistence', (v) => `${v}ms`);
+    attachRightPanelResets(document.getElementById('hud-right'));
 
     document.getElementById('clear-draw').addEventListener('click', () => {
       strokes = [];

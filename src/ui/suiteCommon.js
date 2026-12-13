@@ -214,3 +214,72 @@ export function initPatchManager({
 
   refresh();
 }
+
+/**
+ * Attach a compact per-slider "reset to default" button (`↺`) to every horizontal
+ * slider row inside `rootEl`, and wire any `.panel-reset-btn` header buttons.
+ * Dispatching native `input` / `change` events ensures smooth Live Glide is used.
+ *
+ * @param {HTMLElement | null} rootEl
+ */
+export function attachRightPanelResets(rootEl) {
+  if (!rootEl) return;
+
+  const resetSingleSlider = (/** @type {HTMLInputElement} */ slider) => {
+    // If resetting a Visual Geometry slider while Slow Auto-Morph is active, release Auto-Morph
+    if (
+      slider.id === 'counter-spin' ||
+      slider.id === 'lissajous' ||
+      slider.id === 'toroid'
+    ) {
+      const autoMorph = /** @type {HTMLInputElement | null} */ (
+        document.getElementById('auto-morph')
+      );
+      if (autoMorph && autoMorph.checked) {
+        autoMorph.checked = false;
+        autoMorph.dispatchEvent(new Event('change', { bubbles: true }));
+      }
+    }
+    slider.value = slider.defaultValue;
+    slider.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+
+  const rows = rootEl.querySelectorAll('.row, .control-row');
+  rows.forEach((row) => {
+    const slider = /** @type {HTMLInputElement | null} */ (
+      row.querySelector('input[type="range"]:not(.eq-slider)')
+    );
+    if (!slider || row.querySelector('.row-reset-btn')) return;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'row-reset-btn';
+    btn.title = `Reset to ${slider.defaultValue}`;
+    btn.textContent = '↺';
+    btn.addEventListener('click', () => resetSingleSlider(slider));
+    row.appendChild(btn);
+  });
+
+  const panelBtns = rootEl.querySelectorAll('.panel-reset-btn');
+  panelBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const panel = btn.closest('.panel');
+      if (!panel) return;
+      // Uncheck mode overrides inside the panel (but preserve hardware Inv X/Y & Swap X/Y!)
+      panel.querySelectorAll('input[type="checkbox"]').forEach((cb) => {
+        const check = /** @type {HTMLInputElement} */ (cb);
+        if (check.id === 'invert-x' || check.id === 'invert-y' || check.id === 'swap-xy' || check.id === 'record-mode') {
+          return;
+        }
+        if (check.checked !== check.defaultChecked) {
+          check.checked = check.defaultChecked;
+          check.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+      });
+      panel.querySelectorAll('input[type="range"]:not(.eq-slider)').forEach((s) => {
+        resetSingleSlider(/** @type {HTMLInputElement} */ (s));
+      });
+    });
+  });
+}
+

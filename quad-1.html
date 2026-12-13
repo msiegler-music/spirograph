@@ -114,7 +114,10 @@
   
   <aside id="hud-right" class="hud">
     <section class="panel">
-      <h3>DC-Coupled Output</h3>
+      <div class="panel-head">
+        <h3>DC-Coupled Output</h3>
+        <button type="button" class="mini-btn panel-reset-btn">Reset</button>
+      </div>
       <button id="audioToggle">Start Audio</button>
       <div class="row">
         <label for="vol">Output Gain</label>
@@ -202,6 +205,7 @@
       bindEqControls,
       bindPolarityControls,
       initPatchManager,
+      attachRightPanelResets,
     } from './src/ui/suiteCommon.js';
 
     (function() {
@@ -580,6 +584,7 @@
                 capturePatch: captureCurrentPatch,
                 applyPatch,
             });
+            attachRightPanelResets(document.getElementById('hud-right'));
             audioToggleButton.addEventListener('click', toggleAudio);
             window.onresize = resize;
 

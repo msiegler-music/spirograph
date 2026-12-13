@@ -165,7 +165,10 @@
   <!-- Right HUD: DC-Coupled Output, 6-Band EQ, Patches, Geometry & Phases -->
   <aside id="hud-right" class="hud">
     <section class="panel">
-      <h3>DC-Coupled Output</h3>
+      <div class="panel-head">
+        <h3>DC-Coupled Output</h3>
+        <button type="button" class="mini-btn panel-reset-btn">Reset</button>
+      </div>
       <button type="button" id="audio-btn">Start Audio</button>
       <div class="row">
         <label for="gain">Output Gain</label>
@@ -229,7 +232,10 @@
     </section>
 
     <section class="panel">
-      <h3>Visual Geometry (Subtlety)</h3>
+      <div class="panel-head">
+        <h3>Visual Geometry (Subtlety)</h3>
+        <button type="button" class="mini-btn panel-reset-btn">Reset</button>
+      </div>
       <div class="row">
         <label for="counter-spin">Star &harr; Card</label>
         <input type="range" id="counter-spin" min="-1" max="1" step="0.01" value="1.00" />
@@ -254,7 +260,10 @@
     </section>
 
     <section class="panel">
-      <h3>Phase Offsets</h3>
+      <div class="panel-head">
+        <h3>Phase Offsets</h3>
+        <button type="button" class="mini-btn panel-reset-btn">Reset</button>
+      </div>
       <div class="row">
         <label for="phase-0">Str 1 Phase</label>
         <input type="range" id="phase-0" min="0" max="360" step="1" value="0" />
@@ -289,6 +298,7 @@
       bindEqControls,
       bindPolarityControls,
       initPatchManager,
+      attachRightPanelResets,
     } from './src/ui/suiteCommon.js';
 
     const canvas = document.getElementById('scope-canvas');
@@ -745,6 +755,7 @@
       },
     });
     bindRange('persistence', 'persistence', (v) => `${v}ms`);
+    attachRightPanelResets(document.getElementById('hud-right'));
 
     function resize() {
       canvas.width = window.innerWidth;

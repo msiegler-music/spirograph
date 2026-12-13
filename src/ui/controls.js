@@ -6,6 +6,7 @@ import { NOTE_NAMES } from '../dsp/hypotrochoidMath.js';
 import { clonePreset, loadPresets, savePresets } from '../state/synthState.js';
 import { downloadWavPreview } from '../audio/wavExporter.js';
 import { saveRigPolarity } from './sharedPolarity.js';
+import { attachRightPanelResets } from './suiteCommon.js';
 
 /**
  * Bind all UI controls to `state` and `audioEngine`.
@@ -218,6 +219,7 @@ export function initControls(state, audioEngine) {
     el[key].addEventListener('input', () => {
       state[key] = Number(el[key].value);
       syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
     });
   }
 
@@ -230,6 +232,7 @@ export function initControls(state, audioEngine) {
       const next = Math.max(1, Math.min(200, state[target] + delta));
       state[target] = next;
       syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
     });
   });
 
@@ -237,19 +240,23 @@ export function initControls(state, audioEngine) {
   el.lfo_R_enable.addEventListener('change', () => {
     state.lfo_R_enable = el.lfo_R_enable.checked;
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
   el.lfo_r_enable.addEventListener('change', () => {
     state.lfo_r_enable = el.lfo_r_enable.checked;
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
   el.lfo_d_enable.addEventListener('change', () => {
     state.lfo_d_enable = el.lfo_d_enable.checked;
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
 
   el.lfo_wave.addEventListener('change', () => {
     state.lfo_wave = /** @type {any} */ (el.lfo_wave.value);
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
 
   const lfoNumKeys = [
@@ -265,6 +272,7 @@ export function initControls(state, audioEngine) {
     el[elKey].addEventListener('input', () => {
       state[stateKey] = Number(el[elKey].value);
       syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
     });
   }
 
@@ -273,12 +281,14 @@ export function initControls(state, audioEngine) {
     if (el.mode_musical.checked) {
       state.speed_mode = 'musical';
       syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
     }
   });
   el.mode_manual.addEventListener('change', () => {
     if (el.mode_manual.checked) {
       state.speed_mode = 'manual';
       syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
     }
   });
 
@@ -286,26 +296,31 @@ export function initControls(state, audioEngine) {
   el.note.addEventListener('input', () => {
     state.note = Number(el.note.value);
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
   el.octave.addEventListener('input', () => {
     state.octave = Number(el.octave.value);
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
   el.h_lock.addEventListener('input', () => {
     state.h_lock = Number(el.h_lock.value);
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
 
   // Manual speed slider & synced number input
   el.speed_hz.addEventListener('input', () => {
     state.speed_hz = Number(el.speed_hz.value);
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
   el.speed_hz_num.addEventListener('input', () => {
     const val = Number(el.speed_hz_num.value);
     if (Number.isFinite(val)) {
       state.speed_hz = Math.max(20, Math.min(20000, val));
       syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
     }
   });
 
@@ -313,22 +328,27 @@ export function initControls(state, audioEngine) {
   el.volume.addEventListener('input', () => {
     state.volume = Number(el.volume.value);
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
   el.gain_tau.addEventListener('input', () => {
     state.gainTauSec = Number(el.gain_tau.value);
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
   el.fade_in_btn.addEventListener('click', () => {
     state.volume = 0.85;
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
   el.fade_out_btn.addEventListener('click', () => {
     state.volume = 0.0;
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
   el.persistence.addEventListener('input', () => {
     state.persistence = Number(el.persistence.value);
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
   const onPolarityChange = () => {
     state.invertX = el.invert_x.checked;
@@ -336,6 +356,7 @@ export function initControls(state, audioEngine) {
     state.swapXY = el.swap_xy.checked;
     saveRigPolarity(state);
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   };
   el.invert_x.addEventListener('change', onPolarityChange);
   el.invert_y.addEventListener('change', onPolarityChange);
@@ -343,6 +364,7 @@ export function initControls(state, audioEngine) {
   el.eq_reset_btn.addEventListener('click', () => {
     state.eq = [0, 0, 0, 0, 0, 0];
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
 
   // 6-band EQ
@@ -351,6 +373,7 @@ export function initControls(state, audioEngine) {
       const idx = Number(slider.dataset.eqIndex);
       state.eq[idx] = Number(slider.value);
       syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
     });
   });
 
@@ -375,28 +398,34 @@ export function initControls(state, audioEngine) {
   el.spectrum_toggle.addEventListener('click', () => {
     state.spectrumVisible = !state.spectrumVisible;
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
   el.fft_size.addEventListener('change', () => {
     state.fftSize = Number(el.fft_size.value);
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
   el.spec_smooth.addEventListener('input', () => {
     state.spectrumSmoothing = Number(el.spec_smooth.value);
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
   el.freq_zoom.addEventListener('input', () => {
     state.freqZoom = Number(el.freq_zoom.value);
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
   el.amp_zoom.addEventListener('input', () => {
     state.ampZoom = Number(el.amp_zoom.value);
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
 
   // Record Mode safety switch & Preset Load / Store
   el.record_mode.addEventListener('change', () => {
     state.recordMode = el.record_mode.checked;
     syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
   });
 
   loadButtons.forEach((btn) => {
@@ -407,6 +436,7 @@ export function initControls(state, audioEngine) {
       Object.assign(state, clonePreset(preset));
       el.preset_status.textContent = `Loaded ${slot + 1}`;
       syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
     });
   });
 
@@ -453,6 +483,7 @@ export function initControls(state, audioEngine) {
   });
 
   syncUiFromState();
+  attachRightPanelResets(document.getElementById('right-panel'));
 
   return {
     updateModulatedReadouts(mod) {

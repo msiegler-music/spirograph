@@ -69,6 +69,11 @@
         <span id="jawari-val" class="val">0.00</span>
       </div>
       <div class="row">
+        <label for="sitar-bite">Sitar Bite</label>
+        <input type="range" id="sitar-bite" min="0" max="1" step="0.01" value="0.40" />
+        <span id="sitar-bite-val" class="val">0.40</span>
+      </div>
+      <div class="row">
         <label class="toggle-label">
           <input type="checkbox" id="pluck-mode" />
           <span>Tanpura Pluck Cascade</span>
@@ -80,7 +85,7 @@
         <span id="cycle-hz-val" class="val">0.22Hz</span>
       </div>
       <div class="hint">
-        <b>Jawari</b> adds curved-bridge overtone bloom (both audibly and as shimmering laser petals). Uncheck Pluck Cascade for a steady Shruti Box drone.
+        <b>Jawari Buzz</b> presses strings into a curved bridge; <b>Sitar Bite</b> morphs from warm khula tanpura compression into metallic sitar rebound wavefolding (with extra bite on Meend).
       </div>
     </section>
 
@@ -274,6 +279,7 @@
       tonicHz: 65.4,
       detuneCents: 4.5,
       jawari: 0.0,
+      sitarBite: 0.40,
       subOm: 0.25,
       taraf: 0.20,
       meendMix: 0.0,
@@ -318,6 +324,7 @@
         tonicHz: state.tonicHz,
         detuneCents: state.detuneCents,
         jawari: state.jawari,
+        sitarBite: state.sitarBite,
         subOm: state.subOm,
         taraf: state.taraf,
         meendMix: state.meendMix,
@@ -452,6 +459,7 @@
     bindRange('tonic-hz', 'tonicHz', (v) => `${v.toFixed(1)}Hz`);
     bindRange('detune', 'detuneCents', (v) => `${v.toFixed(1)}c`);
     bindRange('jawari', 'jawari', (v) => v.toFixed(2));
+    bindRange('sitar-bite', 'sitarBite', (v) => v.toFixed(2));
     bindRange('glide-sec', 'glideSec', (v) => `${v.toFixed(1)}s`);
     bindRange('sub-om', 'subOm', (v) => v.toFixed(2));
     bindRange('taraf', 'taraf', (v) => v.toFixed(2));
@@ -487,25 +495,31 @@
     // --- Named Gliding Patches (localStorage) ---
     const DEFAULT_PATCHES = {
       'Classic Pa-Sa Shruti': {
-        tuningIdx: 0, tonicHz: 65.4, detuneCents: 4.5, jawari: 0.0, pluckMode: false, cycleHz: 0.22,
+        tuningIdx: 0, tonicHz: 65.4, detuneCents: 4.5, jawari: 0.0, sitarBite: 0.35, pluckMode: false, cycleHz: 0.22,
         subOm: 0.25, taraf: 0.20, meendMix: 0.0, meendRatio: 1.5, autoMeend: false,
         counterSpin: 1.0, lissajous: 0.0, toroid: 0.0, autoMorph: false,
         phaseOff0: 0, phaseOff1: 0, phaseOff2: 0, xySkew: 0, eq: [0, 0, 0, 0, 0, 0],
       },
+      'Sitar Jawari Lead': {
+        tuningIdx: 0, tonicHz: 73.4, detuneCents: 3.5, jawari: 0.72, sitarBite: 0.85, pluckMode: true, cycleHz: 0.26,
+        subOm: 0.22, taraf: 0.45, meendMix: 0.55, meendRatio: 1.5, autoMeend: true,
+        counterSpin: 0.65, lissajous: 0.10, toroid: 0.15, autoMorph: false,
+        phaseOff0: 0, phaseOff1: 60, phaseOff2: 120, xySkew: 8, eq: [0, 0, -2, -4, -6, -10],
+      },
       'Midnight Malkauns Star': {
-        tuningIdx: 6, tonicHz: 55.0, detuneCents: 3.0, jawari: 0.25, pluckMode: true, cycleHz: 0.18,
+        tuningIdx: 6, tonicHz: 55.0, detuneCents: 3.0, jawari: 0.45, sitarBite: 0.30, pluckMode: true, cycleHz: 0.18,
         subOm: 0.45, taraf: 0.30, meendMix: 0.35, meendRatio: 1.33333, autoMeend: true,
         counterSpin: -0.85, lissajous: 0.15, toroid: 0.20, autoMorph: false,
         phaseOff0: 45, phaseOff1: 120, phaseOff2: 0, xySkew: 12, eq: [0, 0, -3, -6, -10, -14],
       },
       '3D Toroid Yaman': {
-        tuningIdx: 5, tonicHz: 73.4, detuneCents: 6.0, jawari: 0.35, pluckMode: false, cycleHz: 0.22,
+        tuningIdx: 5, tonicHz: 73.4, detuneCents: 6.0, jawari: 0.55, sitarBite: 0.55, pluckMode: false, cycleHz: 0.22,
         subOm: 0.30, taraf: 0.40, meendMix: 0.30, meendRatio: 1.5, autoMeend: true,
         counterSpin: 0.2, lissajous: 0.25, toroid: 0.75, autoMorph: false,
         phaseOff0: 90, phaseOff1: 180, phaseOff2: 270, xySkew: 25, eq: [0, -2, -4, -6, -8, -12],
       },
       'Cosmic Lissajous 7th': {
-        tuningIdx: 9, tonicHz: 65.4, detuneCents: 2.5, jawari: 0.20, pluckMode: false, cycleHz: 0.25,
+        tuningIdx: 9, tonicHz: 65.4, detuneCents: 2.5, jawari: 0.35, sitarBite: 0.25, pluckMode: false, cycleHz: 0.25,
         subOm: 0.20, taraf: 0.35, meendMix: 0.0, meendRatio: 1.5, autoMeend: false,
         counterSpin: -0.4, lissajous: 0.85, toroid: 0.35, autoMorph: true,
         phaseOff0: 30, phaseOff1: 90, phaseOff2: 150, xySkew: -20, eq: [0, 0, -2, -4, -8, -12],
@@ -525,7 +539,7 @@
       loadVerb: 'Gliding to',
       capturePatch: () => ({
         tuningIdx: state.tuningIdx, tonicHz: state.tonicHz, detuneCents: state.detuneCents,
-        jawari: state.jawari, pluckMode: state.pluckMode, cycleHz: state.cycleHz,
+        jawari: state.jawari, sitarBite: state.sitarBite, pluckMode: state.pluckMode, cycleHz: state.cycleHz,
         subOm: state.subOm, taraf: state.taraf, meendMix: state.meendMix,
         meendRatio: state.meendRatio, autoMeend: state.autoMeend,
         counterSpin: state.counterSpin, lissajous: state.lissajous, toroid: state.toroid,
@@ -539,6 +553,7 @@
           tonicHz: p.tonicHz ?? state.tonicHz,
           detuneCents: p.detuneCents ?? state.detuneCents,
           jawari: p.jawari ?? state.jawari,
+          sitarBite: p.sitarBite ?? state.sitarBite,
           pluckMode: p.pluckMode ?? state.pluckMode,
           cycleHz: p.cycleHz ?? state.cycleHz,
           subOm: p.subOm ?? state.subOm,
@@ -564,6 +579,7 @@
         setSlider('tonic-hz', state.tonicHz, (v) => `${v.toFixed(1)}Hz`);
         setSlider('detune', state.detuneCents, (v) => `${v.toFixed(1)}c`);
         setSlider('jawari', state.jawari, (v) => v.toFixed(2));
+        setSlider('sitar-bite', state.sitarBite, (v) => v.toFixed(2));
         setSlider('cycle-hz', state.cycleHz, (v) => `${v.toFixed(2)}Hz`);
         setSlider('sub-om', state.subOm, (v) => v.toFixed(2));
         setSlider('taraf', state.taraf, (v) => v.toFixed(2));

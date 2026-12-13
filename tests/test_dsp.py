@@ -141,6 +141,49 @@ class TestHypotrochoidMath(unittest.TestCase):
                 self.assertAlmostEqual(direct_x, fast_x, places=12)
                 self.assertAlmostEqual(direct_y, fast_y, places=12)
 
+    def test_sitar_bridge_grazing_harmonics_and_dc_centering(self):
+        def graze_u(u: float, drive: float, bite: float) -> float:
+            d_clamped = min(1.0, max(0.0, drive))
+            T = 1.0 - 0.88 * d_clamped
+            u_out = u
+            if u > T:
+                span = 1.0 - T + 1e-4
+                dn = (u - T) / span
+                dn2 = dn * dn
+                g_tanpura = dn / (1.0 + 2.4 * dn)
+                g_sitar = dn * (1.0 - 4.2 * dn2 + 3.4 * dn2 * dn2)
+                u_out = T + span * (g_tanpura + bite * (g_sitar - g_tanpura))
+            om_t = 1.0 - T
+            return u_out + 0.27 * om_t * om_t * (1.0 + 0.38 * bite)
+
+        N = 1024
+        # 1. C1 continuity right across bridge contact u = T
+        T_test = 1.0 - 0.88 * 0.75
+        eps = 1e-6
+        slope_below = (graze_u(T_test, 0.75, 0.9) - graze_u(T_test - eps, 0.75, 0.9)) / eps
+        slope_above = (graze_u(T_test + eps, 0.75, 0.9) - graze_u(T_test, 0.75, 0.9)) / eps
+        self.assertAlmostEqual(slope_below, 1.0, places=3)
+        self.assertAlmostEqual(slope_above, 1.0, places=3)
+
+        # 2. DC centering stays tightly bounded (< 0.035 single-string, ~0 across 4 orthogonal strings)
+        samples_tanpura = [graze_u(math.cos(2 * math.pi * i / N), 0.75, 0.0) for i in range(N)]
+        samples_sitar = [graze_u(math.cos(2 * math.pi * i / N), 0.75, 1.0) for i in range(N)]
+        self.assertLess(abs(sum(samples_tanpura) / N), 0.035)
+        self.assertLess(abs(sum(samples_sitar) / N), 0.035)
+
+        # 3. Sitar Bite (1.0) dramatically boosts upper metallic harmonics (H5..H14) over khula tanpura (0.0)
+        def upper_harmonic_energy(sig):
+            energy = 0.0
+            for h in range(5, 15):
+                re = sum(sig[i] * math.cos(2 * math.pi * h * i / N) for i in range(N)) * (2 / N)
+                im = sum(sig[i] * math.sin(2 * math.pi * h * i / N) for i in range(N)) * (2 / N)
+                energy += re * re + im * im
+            return energy
+
+        e_tanpura = upper_harmonic_energy(samples_tanpura)
+        e_sitar = upper_harmonic_energy(samples_sitar)
+        self.assertGreater(e_sitar, e_tanpura * 8.0)
+
     def test_project_structure_and_no_script_processor(self):
         endpoints = ["index.html", "quad-1.html", "drawing.html", "drone.html"]
         required = [

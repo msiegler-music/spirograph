@@ -48,6 +48,7 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
     this.tuningIdx = 0;
     this.targetDetuneCents = 4.5;
     this.targetJawari = 0.0;
+    this.targetSitarBite = 0.40;
     this.targetSubOm = 0.25;
     this.targetTaraf = 0.20;
     this.targetMeendMix = 0.0;
@@ -82,6 +83,7 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
     this.curSubF = 65.41 * 0.5;
     this.curMeendF = 65.41 * 1.5;
     this.curJawari = 0.0;
+    this.curSitarBite = 0.40;
     this.curSubOm = 0.25;
     this.curTaraf = 0.20;
     this.curMeendMix = 0.0;
@@ -104,6 +106,7 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
     this.phaseTaraf = 0;
     this.cyclePhase = 0;
     this.jawariLfo = 0;
+    this.bridgeAngle = 0;
     this.autoMeendTimer = 0;
     this.autoMeendIdx = 4; // Pa
 
@@ -120,6 +123,7 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
       if (msg.tuningIdx !== undefined) this.tuningIdx = msg.tuningIdx | 0;
       if (msg.detuneCents !== undefined) this.targetDetuneCents = msg.detuneCents;
       if (msg.jawari !== undefined) this.targetJawari = msg.jawari;
+      if (msg.sitarBite !== undefined) this.targetSitarBite = msg.sitarBite;
       if (msg.subOm !== undefined) this.targetSubOm = msg.subOm;
       if (msg.taraf !== undefined) this.targetTaraf = msg.taraf;
       if (msg.meendMix !== undefined) this.targetMeendMix = msg.meendMix;
@@ -195,6 +199,7 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
 
     const cycleStep = this.cycleHz * dt;
     const jawariStep = 0.17 * twoPi * dt;
+    const bridgeStep = 0.11 * twoPi * dt; // Slow rotating contact normal (~9s period)
     const pluckMode = this.pluckMode;
     const invX = this.invertX;
     const invY = this.invertY;
@@ -207,7 +212,8 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
 
     let curF0 = this.curF0, curF1 = this.curF1, curF2 = this.curF2, curF3 = this.curF3;
     let curSubF = this.curSubF, curMeendF = this.curMeendF;
-    let curJawari = this.curJawari, curSubOm = this.curSubOm, curTaraf = this.curTaraf;
+    let curJawari = this.curJawari, curSitarBite = this.curSitarBite;
+    let curSubOm = this.curSubOm, curTaraf = this.curTaraf;
     let curMeendMix = this.curMeendMix, curGain = this.curGain;
     let curCounterSpin = this.curCounterSpin, curLissajous = this.curLissajous, curToroid = this.curToroid;
     let curPO0 = this.curPhaseOff0, curPO1 = this.curPhaseOff1, curPO2 = this.curPhaseOff2, curXySkew = this.curXySkew;
@@ -225,10 +231,17 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
 
     let p0 = this.phase0, p1 = this.phase1, p2 = this.phase2, p3 = this.phase3;
     let pSub = this.phaseSub, pMeend = this.phaseMeend, pTaraf = this.phaseTaraf;
-    let cPhase = this.cyclePhase, jLfo = this.jawariLfo;
+    let cPhase = this.cyclePhase, jLfo = this.jawariLfo, bAngle = this.bridgeAngle;
     let curX = this.curX, curY = this.curY, velX = this.velX, velY = this.velY;
 
+    // Complex rotor for the rotating bridge-contact normal (eliminates per-sample sin/cos)
+    let bCos = Math.cos(bAngle);
+    let bSin = Math.sin(bAngle);
+    const dBCos = Math.cos(bridgeStep);
+    const dBSin = Math.sin(bridgeStep);
+
     const tgtJawari = this.targetJawari;
+    const tgtSitarBite = this.targetSitarBite;
     const tgtSubOm = this.targetSubOm;
     const tgtTaraf = this.targetTaraf;
     const tgtMeendMix = this.targetMeendMix;
@@ -244,6 +257,7 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
       curMeendF += glideAlpha * (tgtMeendF - curMeendF);
 
       curJawari += phaseAlpha * (tgtJawari - curJawari);
+      curSitarBite += phaseAlpha * (tgtSitarBite - curSitarBite);
       curSubOm += phaseAlpha * (tgtSubOm - curSubOm);
       curTaraf += phaseAlpha * (tgtTaraf - curTaraf);
       curMeendMix += phaseAlpha * (tgtMeendMix - curMeendMix);
@@ -279,6 +293,11 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
       if (cPhase >= 1) cPhase -= 1;
       jLfo += jawariStep;
 
+      // Advance bridge-contact normal rotor
+      const nextBCos = bCos * dBCos - bSin * dBSin;
+      bSin = bSin * dBCos + bCos * dBSin;
+      bCos = nextBCos;
+
       // Per-string Tanpura envelope
       let e0 = 0.25, e1 = 0.25, e2 = 0.25, e3 = 0.25;
       if (pluckMode) {
@@ -293,57 +312,113 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
         e3 = (t3 < 0.06 ? t3 / 0.06 : Math.exp(-(t3 - 0.06) * 2.1)) * 0.36 + 0.10;
       }
 
-      // 4-string quadrature components using Chebyshev multiple-angle identities
-      // (8 base trig calls instead of 28, and exact factored X-Y quadrature skew)
+      // 4-string quadrature components with 2D per-string asymmetric bridge-grazing & sitar wavefolding
       const q0 = p0 + curPO0;
       const q1 = p1 + curPO1;
       const q2 = p2 + curPO2;
       const q3 = p3;
 
-      const c0 = Math.cos(q0), s0 = Math.sin(q0);
-      const c1 = Math.cos(q1), s1 = Math.sin(q1);
-      const c2 = Math.cos(q2), s2 = Math.sin(q2);
-      const c3 = Math.cos(q3), s3 = Math.sin(q3);
+      let c0 = Math.cos(q0), s0 = Math.sin(q0);
+      let c1 = Math.cos(q1), s1 = Math.sin(q1);
+      let c2 = Math.cos(q2), s2 = Math.sin(q2);
+      let c3 = Math.cos(q3), s3 = Math.sin(q3);
 
-      let x0, y0u, x1, y1u, x2, y2u, x3, y3u;
+      // Slow jiva-thread breathing modulation (subtle formant motion even in steady Shruti mode)
+      const jThread = 0.84 + 0.16 * Math.sin(jLfo);
 
       if (curJawari > 1e-4) {
-        const jBloom = curJawari * (0.65 + 0.35 * Math.sin(jLfo));
-        const h2 = jBloom * 0.42;
-        const h3 = jBloom * 0.28;
-        const h5 = jBloom * 0.14;
-
-        // String 0: 1x, 2x, 3x
-        const c0_2 = 2 * c0 * c0 - 1, s0_2 = 2 * s0 * c0;
-        const c0_3 = c0 * c0_2 - s0 * s0_2, s0_3 = s0 * c0_2 + c0 * s0_2;
-        x0 = e0 * (c0 + h2 * c0_2 + h3 * c0_3);
-        y0u = e0 * (s0 + h2 * s0_2 + h3 * s0_3);
-
-        // String 1: 1x, 2x, 5x
-        const c1_2 = 2 * c1 * c1 - 1, s1_2 = 2 * s1 * c1;
-        const c1_3 = c1 * c1_2 - s1 * s1_2, s1_3 = s1 * c1_2 + c1 * s1_2;
-        const c1_5 = c1_3 * c1_2 - s1_3 * s1_2, s1_5 = s1_3 * c1_2 + c1_3 * s1_2;
-        x1 = e1 * (c1 + h2 * c1_2 + h5 * c1_5);
-        y1u = e1 * (s1 + h2 * s1_2 + h5 * s1_5);
-
-        // String 2: 1x, -2x, 3x
-        const c2_2 = 2 * c2 * c2 - 1, s2_2 = 2 * s2 * c2;
-        const c2_3 = c2 * c2_2 - s2 * s2_2, s2_3 = s2 * c2_2 + c2 * s2_2;
-        x2 = e2 * (c2 - h2 * c2_2 + h3 * c2_3);
-        y2u = e2 * (s2 - h2 * s2_2 + h3 * s2_3);
-
-        // String 3: 1x, 2x, 3x, 5x
-        const c3_2 = 2 * c3 * c3 - 1, s3_2 = 2 * s3 * c3;
-        const c3_3 = c3 * c3_2 - s3 * s3_2, s3_3 = s3 * c3_2 + c3 * s3_2;
-        const c3_5 = c3_3 * c3_2 - s3_3 * s3_2, s3_5 = s3_3 * c3_2 + c3_3 * s3_2;
-        x3 = e3 * (c3 + h2 * c3_2 + h3 * c3_3 + h5 * c3_5);
-        y3u = e3 * (s3 + h2 * s3_2 + h3 * s3_3 + h5 * s3_5);
-      } else {
-        x0 = e0 * c0; y0u = e0 * s0;
-        x1 = e1 * c1; y1u = e1 * s1;
-        x2 = e2 * c2; y2u = e2 * s2;
-        x3 = e3 * c3; y3u = e3 * s3;
+        const bite = curSitarBite;
+        // String 0 (+0 deg bridge orientation)
+        {
+          const drive = curJawari * (e0 * 3.6) * jThread;
+          const dClamped = drive > 1.0 ? 1.0 : drive;
+          const T = 1.0 - 0.88 * dClamped;
+          const u = c0 * bCos + s0 * bSin;
+          const v = -c0 * bSin + s0 * bCos;
+          let uOut = u;
+          if (u > T) {
+            const span = 1.0 - T + 1e-4;
+            const dn = (u - T) / span;
+            const dn2 = dn * dn;
+            const gTanpura = dn / (1.0 + 2.4 * dn);
+            const gSitar = dn * (1.0 - 4.2 * dn2 + 3.4 * dn2 * dn2);
+            uOut = T + span * (gTanpura + bite * (gSitar - gTanpura));
+          }
+          // Analytical single-cycle DC bias compensation so laser stays centered
+          const omT = 1.0 - T;
+          uOut += 0.27 * omT * omT * (1.0 + 0.38 * bite);
+          c0 = uOut * bCos - v * bSin;
+          s0 = uOut * bSin + v * bCos;
+        }
+        // String 1 (orthogonal +90 deg bridge normal (-bSin, bCos) for rich 2D petal symmetry)
+        {
+          const drive = curJawari * (e1 * 3.6) * jThread;
+          const dClamped = drive > 1.0 ? 1.0 : drive;
+          const T = 1.0 - 0.88 * dClamped;
+          const u = -c1 * bSin + s1 * bCos;
+          const v = -c1 * bCos - s1 * bSin;
+          let uOut = u;
+          if (u > T) {
+            const span = 1.0 - T + 1e-4;
+            const dn = (u - T) / span;
+            const dn2 = dn * dn;
+            const gTanpura = dn / (1.0 + 2.4 * dn);
+            const gSitar = dn * (1.0 - 4.2 * dn2 + 3.4 * dn2 * dn2);
+            uOut = T + span * (gTanpura + bite * (gSitar - gTanpura));
+          }
+          const omT = 1.0 - T;
+          uOut += 0.27 * omT * omT * (1.0 + 0.38 * bite);
+          c1 = -uOut * bSin - v * bCos;
+          s1 = uOut * bCos - v * bSin;
+        }
+        // String 2 (180 deg opposing bridge normal (-bCos, -bSin) — balances asymmetric excursions)
+        {
+          const drive = curJawari * (e2 * 3.6) * jThread;
+          const dClamped = drive > 1.0 ? 1.0 : drive;
+          const T = 1.0 - 0.88 * dClamped;
+          const u = -c2 * bCos - s2 * bSin;
+          const v = c2 * bSin - s2 * bCos;
+          let uOut = u;
+          if (u > T) {
+            const span = 1.0 - T + 1e-4;
+            const dn = (u - T) / span;
+            const dn2 = dn * dn;
+            const gTanpura = dn / (1.0 + 2.4 * dn);
+            const gSitar = dn * (1.0 - 4.2 * dn2 + 3.4 * dn2 * dn2);
+            uOut = T + span * (gTanpura + bite * (gSitar - gTanpura));
+          }
+          const omT = 1.0 - T;
+          uOut += 0.27 * omT * omT * (1.0 + 0.38 * bite);
+          c2 = -uOut * bCos + v * bSin;
+          s2 = -uOut * bSin - v * bCos;
+        }
+        // String 3 (-90 deg bridge normal (bSin, -bCos))
+        {
+          const drive = curJawari * (e3 * 3.4) * jThread;
+          const dClamped = drive > 1.0 ? 1.0 : drive;
+          const T = 1.0 - 0.88 * dClamped;
+          const u = c3 * bSin - s3 * bCos;
+          const v = c3 * bCos + s3 * bSin;
+          let uOut = u;
+          if (u > T) {
+            const span = 1.0 - T + 1e-4;
+            const dn = (u - T) / span;
+            const dn2 = dn * dn;
+            const gTanpura = dn / (1.0 + 2.4 * dn);
+            const gSitar = dn * (1.0 - 4.2 * dn2 + 3.4 * dn2 * dn2);
+            uOut = T + span * (gTanpura + bite * (gSitar - gTanpura));
+          }
+          const omT = 1.0 - T;
+          uOut += 0.27 * omT * omT * (1.0 + 0.38 * bite);
+          c3 = uOut * bSin + v * bCos;
+          s3 = -uOut * bCos + v * bSin;
+        }
       }
+
+      const x0 = e0 * c0, y0u = e0 * s0;
+      const x1 = e1 * c1, y1u = e1 * s1;
+      const x2 = e2 * c2, y2u = e2 * s2;
+      const x3 = e3 * c3, y3u = e3 * s3;
 
       // Apply exact quadrature X-Y skew: sin(A + skew) = sin(A)*cos(skew) + cos(A)*sin(skew)
       let y0 = y0u, y1 = y1u, y2 = y2u, y3 = y3u;
@@ -388,15 +463,44 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
         y += tAmp * Math.sin(pTaraf);
       }
 
-      // Meend gliding raga lead voice (with subtle 2nd harmonic warmth)
+      // Meend gliding raga lead voice (passes through boosted sitar bridge-grazing for authentic baj-string bite!)
       if (curMeendMix > 0.001) {
-        const mAmp = curMeendMix * 0.32;
-        x += mAmp * (Math.cos(pMeend) + 0.25 * Math.cos(2 * pMeend));
-        y += mAmp * (Math.sin(pMeend) + 0.25 * Math.sin(2 * pMeend));
+        const mAmp = curMeendMix * 0.36;
+        let mc = Math.cos(pMeend);
+        let ms = Math.sin(pMeend);
+        if (curJawari > 1e-4) {
+          // 1.35x extra bridge intrusion + boosted sitar rebound fold on the melody string
+          const mDrive = Math.min(1.0, curJawari * 1.35 * jThread);
+          const mBite = Math.min(1.0, curSitarBite * 1.2 + 0.15);
+          const T = 1.0 - 0.90 * mDrive;
+          const u = mc * bCos + ms * bSin;
+          const v = -mc * bSin + ms * bCos;
+          let uOut = u;
+          if (u > T) {
+            const span = 1.0 - T + 1e-4;
+            const dn = (u - T) / span;
+            const dn2 = dn * dn;
+            const gTanpura = dn / (1.0 + 2.4 * dn);
+            const gSitar = dn * (1.0 - 4.2 * dn2 + 3.4 * dn2 * dn2);
+            uOut = T + span * (gTanpura + mBite * (gSitar - gTanpura));
+          }
+          const omT = 1.0 - T;
+          uOut += 0.27 * omT * omT * (1.0 + 0.38 * mBite);
+          mc = uOut * bCos - v * bSin;
+          ms = uOut * bSin + v * bCos;
+        } else {
+          // Subtle 2nd harmonic warmth when Jawari is completely off
+          const mc2 = 2 * mc * mc - 1;
+          const ms2 = 2 * ms * mc;
+          mc += 0.22 * mc2;
+          ms += 0.22 * ms2;
+        }
+        x += mAmp * mc;
+        y += mAmp * ms;
       }
 
       // Soft normalize
-      const norm = 1 + curJawari * 0.75 + curSubOm * 0.35 + curTaraf * 0.18 + curMeendMix * 0.32;
+      const norm = 1 + curJawari * 0.20 + curSubOm * 0.35 + curTaraf * 0.18 + curMeendMix * 0.34;
       let tx = (x / norm) * curGain * invX;
       let ty = (y / norm) * curGain * invY;
       if (swapXY) {
@@ -421,7 +525,8 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
 
     this.curF0 = curF0; this.curF1 = curF1; this.curF2 = curF2; this.curF3 = curF3;
     this.curSubF = curSubF; this.curMeendF = curMeendF;
-    this.curJawari = curJawari; this.curSubOm = curSubOm; this.curTaraf = curTaraf;
+    this.curJawari = curJawari; this.curSitarBite = curSitarBite;
+    this.curSubOm = curSubOm; this.curTaraf = curTaraf;
     this.curMeendMix = curMeendMix; this.curGain = curGain;
     this.curCounterSpin = curCounterSpin; this.curLissajous = curLissajous; this.curToroid = curToroid;
     this.curPhaseOff0 = curPO0; this.curPhaseOff1 = curPO1; this.curPhaseOff2 = curPO2; this.curXySkew = curXySkew;
@@ -436,6 +541,7 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
     this.phaseTaraf = pTaraf % twoPi;
     this.cyclePhase = cPhase;
     this.jawariLfo = jLfo % twoPi;
+    this.bridgeAngle = (bAngle + bridgeStep * frames) % twoPi;
     this.curX = curX;
     this.curY = curY;
     this.velX = velX;

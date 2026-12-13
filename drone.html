@@ -47,9 +47,29 @@
         </select>
       </div>
       <div class="row">
-        <label for="tonic-hz">Sa (Tonic)</label>
-        <input type="range" id="tonic-hz" min="40" max="180" step="0.1" value="65.4" />
+        <label for="tonic-ref">Tuning Ref</label>
+        <select id="tonic-ref">
+          <option value="a440" selected>A = 440 Hz (Concert)</option>
+          <option value="om136">136.1 Hz Cosmic Om (C#)</option>
+          <option value="bin64">64 / 128 Hz Binary (C)</option>
+          <option value="a432">A = 432 Hz (Verdi)</option>
+          <option value="cam60">Camera Lock (24/30/60fps)</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="tonic-note">Sa Note</label>
+        <input type="range" id="tonic-note" min="0" max="11" step="1" value="0" />
+        <span id="tonic-note-val" class="val">C2</span>
+      </div>
+      <div class="row">
+        <label for="tonic-oct">Sa Octave</label>
+        <input type="range" id="tonic-oct" min="1" max="3" step="1" value="2" />
         <span id="tonic-hz-val" class="val">65.4Hz</span>
+      </div>
+      <div class="row">
+        <label for="tonic-fine">Fine Tune</label>
+        <input type="range" id="tonic-fine" min="-50" max="50" step="1" value="0" />
+        <span id="tonic-fine-val" class="val">0c</span>
       </div>
       <div class="row">
         <label for="detune">Detune / Spin</label>
@@ -274,9 +294,17 @@
     const canvas = document.getElementById('scope-canvas');
     const ctx = canvas.getContext('2d');
 
+    const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+    // Shutter-friendly frequencies at Octave 2 (clean sub-multiples/multiples of 24, 30, and 60 fps)
+    const CAM_LOCK_HZ = [30, 36, 40, 45, 48, 50, 60, 72, 75, 80, 90, 120];
+
     const state = {
       tuningIdx: 0,
-      tonicHz: 65.4,
+      tonicRef: 'a440',
+      tonicNote: 0,
+      tonicOct: 2,
+      tonicFine: 0,
+      tonicHz: 65.41,
       detuneCents: 4.5,
       jawari: 0.0,
       sitarBite: 0.40,
@@ -316,6 +344,49 @@
 
     const bufL = new Float32Array(1024);
     const bufR = new Float32Array(1024);
+
+    function computeTonicHz(ref, note, oct, fineCents) {
+      if (ref === 'cam60') {
+        const base = CAM_LOCK_HZ[Math.max(0, Math.min(11, note))] || 60;
+        const octScale = Math.pow(2, oct - 2);
+        return base * octScale * Math.pow(2, fineCents / 1200);
+      }
+      const midi = 12 + oct * 12 + note + fineCents / 100;
+      if (ref === 'a432') return 432 * Math.pow(2, (midi - 69) / 12);
+      if (ref === 'om136') return 136.10 * Math.pow(2, (midi - 49) / 12); // MIDI 49 = C#3 = 136.10 Hz (C#2 = 68.05 Hz)
+      if (ref === 'bin64') return 64.0 * Math.pow(2, (midi - 36) / 12);   // MIDI 36 = C2 = 64.00 Hz (C3 = 128.00 Hz)
+      return 440 * Math.pow(2, (midi - 69) / 12);
+    }
+
+    // Backwards-compatible decomposition for patches that only stored raw tonicHz
+    function decomposeRawHz(hz) {
+      const midiFloat = 69 + 12 * Math.log2(Math.max(20, hz) / 440);
+      let oct = Math.floor(midiFloat / 12) - 1;
+      oct = Math.max(1, Math.min(3, oct));
+      let note = Math.round(midiFloat - 12 * (oct + 1));
+      if (note < 0) { note += 12; oct = Math.max(1, oct - 1); }
+      if (note > 11) { note -= 12; oct = Math.min(3, oct + 1); }
+      const exactMidi = 12 + oct * 12 + note;
+      const fine = Math.max(-50, Math.min(50, Math.round((midiFloat - exactMidi) * 100)));
+      return { tonicRef: 'a440', tonicNote: note, tonicOct: oct, tonicFine: fine };
+    }
+
+    function updateTonicUiAndSync() {
+      state.tonicHz = computeTonicHz(state.tonicRef, state.tonicNote, state.tonicOct, state.tonicFine);
+      document.getElementById('tonic-ref').value = state.tonicRef;
+      document.getElementById('tonic-note').value = String(state.tonicNote);
+      document.getElementById('tonic-oct').value = String(state.tonicOct);
+      document.getElementById('tonic-fine').value = String(state.tonicFine);
+
+      const noteLabel = state.tonicRef === 'cam60'
+        ? `${Math.round(CAM_LOCK_HZ[state.tonicNote] * Math.pow(2, state.tonicOct - 2))}fps`
+        : `${NOTE_NAMES[state.tonicNote]}${state.tonicOct}`;
+      document.getElementById('tonic-note-val').textContent = noteLabel;
+      document.getElementById('tonic-hz-val').textContent = `${state.tonicHz.toFixed(1)}Hz`;
+      const sign = state.tonicFine > 0 ? '+' : '';
+      document.getElementById('tonic-fine-val').textContent = `${sign}${state.tonicFine}c`;
+      syncWorklet();
+    }
 
     function syncWorklet() {
       if (!workletNode) return;
@@ -456,7 +527,24 @@
       getCtx: () => audioCtx,
     });
 
-    bindRange('tonic-hz', 'tonicHz', (v) => `${v.toFixed(1)}Hz`);
+    document.getElementById('tonic-ref').addEventListener('change', (e) => {
+      state.tonicRef = e.target.value;
+      updateTonicUiAndSync();
+    });
+    document.getElementById('tonic-note').addEventListener('input', (e) => {
+      state.tonicNote = Number(e.target.value);
+      updateTonicUiAndSync();
+    });
+    document.getElementById('tonic-oct').addEventListener('input', (e) => {
+      state.tonicOct = Number(e.target.value);
+      updateTonicUiAndSync();
+    });
+    document.getElementById('tonic-fine').addEventListener('input', (e) => {
+      state.tonicFine = Number(e.target.value);
+      updateTonicUiAndSync();
+    });
+    updateTonicUiAndSync();
+
     bindRange('detune', 'detuneCents', (v) => `${v.toFixed(1)}c`);
     bindRange('jawari', 'jawari', (v) => v.toFixed(2));
     bindRange('sitar-bite', 'sitarBite', (v) => v.toFixed(2));
@@ -495,65 +583,75 @@
     // --- Named Gliding Patches (localStorage) ---
     const DEFAULT_PATCHES = {
       'Classic Pa-Sa Shruti': {
-        tuningIdx: 0, tonicHz: 65.4, detuneCents: 4.5, jawari: 0.0, sitarBite: 0.35, pluckMode: false, cycleHz: 0.22,
+        tuningIdx: 0, tonicRef: 'a440', tonicNote: 0, tonicOct: 2, tonicFine: 0,
+        detuneCents: 4.5, jawari: 0.0, sitarBite: 0.35, pluckMode: false, cycleHz: 0.22,
         subOm: 0.25, taraf: 0.20, meendMix: 0.0, meendRatio: 1.5, autoMeend: false,
         counterSpin: 1.0, lissajous: 0.0, toroid: 0.0, autoMorph: false,
         phaseOff0: 0, phaseOff1: 0, phaseOff2: 0, xySkew: 0, eq: [0, 0, 0, 0, 0, 0],
       },
       'Sitar Jawari Lead': {
-        tuningIdx: 0, tonicHz: 73.4, detuneCents: 3.5, jawari: 0.72, sitarBite: 0.85, pluckMode: true, cycleHz: 0.26,
+        tuningIdx: 0, tonicRef: 'om136', tonicNote: 1, tonicOct: 2, tonicFine: 0, // 68.05 Hz Cosmic Om C#2!
+        detuneCents: 3.5, jawari: 0.72, sitarBite: 0.85, pluckMode: true, cycleHz: 0.26,
         subOm: 0.22, taraf: 0.45, meendMix: 0.55, meendRatio: 1.5, autoMeend: true,
         counterSpin: 0.65, lissajous: 0.10, toroid: 0.15, autoMorph: false,
         phaseOff0: 0, phaseOff1: 60, phaseOff2: 120, xySkew: 8, eq: [0, 0, -2, -4, -6, -10],
       },
       'Midnight Malkauns Star': {
-        tuningIdx: 6, tonicHz: 55.0, detuneCents: 3.0, jawari: 0.45, sitarBite: 0.30, pluckMode: true, cycleHz: 0.18,
+        tuningIdx: 6, tonicRef: 'a432', tonicNote: 9, tonicOct: 1, tonicFine: 0, // 54.0 Hz A1 (432Hz ref)
+        detuneCents: 3.0, jawari: 0.45, sitarBite: 0.30, pluckMode: true, cycleHz: 0.18,
         subOm: 0.45, taraf: 0.30, meendMix: 0.35, meendRatio: 1.33333, autoMeend: true,
         counterSpin: -0.85, lissajous: 0.15, toroid: 0.20, autoMorph: false,
         phaseOff0: 45, phaseOff1: 120, phaseOff2: 0, xySkew: 12, eq: [0, 0, -3, -6, -10, -14],
       },
       '3D Toroid Yaman': {
-        tuningIdx: 5, tonicHz: 73.4, detuneCents: 6.0, jawari: 0.55, sitarBite: 0.55, pluckMode: false, cycleHz: 0.22,
+        tuningIdx: 5, tonicRef: 'a440', tonicNote: 2, tonicOct: 2, tonicFine: 0, // D2 (73.4 Hz)
+        detuneCents: 6.0, jawari: 0.55, sitarBite: 0.55, pluckMode: false, cycleHz: 0.22,
         subOm: 0.30, taraf: 0.40, meendMix: 0.30, meendRatio: 1.5, autoMeend: true,
         counterSpin: 0.2, lissajous: 0.25, toroid: 0.75, autoMorph: false,
         phaseOff0: 90, phaseOff1: 180, phaseOff2: 270, xySkew: 25, eq: [0, -2, -4, -6, -8, -12],
       },
       'Cosmic Lissajous 7th': {
-        tuningIdx: 9, tonicHz: 65.4, detuneCents: 2.5, jawari: 0.35, sitarBite: 0.25, pluckMode: false, cycleHz: 0.25,
+        tuningIdx: 9, tonicRef: 'bin64', tonicNote: 0, tonicOct: 2, tonicFine: 0, // 64.0 Hz Binary C2
+        detuneCents: 2.5, jawari: 0.35, sitarBite: 0.25, pluckMode: false, cycleHz: 0.25,
         subOm: 0.20, taraf: 0.35, meendMix: 0.0, meendRatio: 1.5, autoMeend: false,
         counterSpin: -0.4, lissajous: 0.85, toroid: 0.35, autoMorph: true,
         phaseOff0: 30, phaseOff1: 90, phaseOff2: 150, xySkew: -20, eq: [0, 0, -2, -4, -8, -12],
       },
       "Ravi's Alap (Darbari Sitar)": {
-        tuningIdx: 8, tonicHz: 58.3, detuneCents: 2.8, jawari: 0.78, sitarBite: 0.92, pluckMode: false, cycleHz: 0.20,
+        tuningIdx: 8, tonicRef: 'om136', tonicNote: 1, tonicOct: 2, tonicFine: 0, // 68.05 Hz Cosmic Om C#2
+        detuneCents: 2.8, jawari: 0.78, sitarBite: 0.92, pluckMode: false, cycleHz: 0.20,
         glideSec: 4.5, phaseTauSec: 4.0,
         subOm: 0.40, taraf: 0.50, meendMix: 0.62, meendRatio: 1.2, autoMeend: true,
         counterSpin: -0.75, lissajous: 0.12, toroid: 0.22, autoMorph: false,
         phaseOff0: 0, phaseOff1: 90, phaseOff2: 180, xySkew: 14, eq: [0, 0, -1, -3, -6, -9],
       },
       'Buchla Jawari Acid': {
-        tuningIdx: 9, tonicHz: 98.0, detuneCents: 5.5, jawari: 0.88, sitarBite: 1.00, pluckMode: true, cycleHz: 0.42,
+        tuningIdx: 9, tonicRef: 'a440', tonicNote: 7, tonicOct: 2, tonicFine: 0, // G2 (98.0 Hz)
+        detuneCents: 5.5, jawari: 0.88, sitarBite: 1.00, pluckMode: true, cycleHz: 0.42,
         glideSec: 1.4, phaseTauSec: 2.2,
         subOm: 0.30, taraf: 0.25, meendMix: 0.40, meendRatio: 1.75, autoMeend: true,
         counterSpin: -0.55, lissajous: 0.20, toroid: 0.65, autoMorph: false,
         phaseOff0: 60, phaseOff1: 120, phaseOff2: 240, xySkew: 35, eq: [0, 0, 0, -2, -4, -6],
       },
       'Warm Khula Harmonium': {
-        tuningIdx: 1, tonicHz: 61.7, detuneCents: 3.8, jawari: 0.55, sitarBite: 0.00, pluckMode: false, cycleHz: 0.20,
+        tuningIdx: 1, tonicRef: 'cam60', tonicNote: 6, tonicOct: 2, tonicFine: 0, // 60.0 Hz Camera-Sync!
+        detuneCents: 3.8, jawari: 0.55, sitarBite: 0.00, pluckMode: false, cycleHz: 0.20,
         glideSec: 3.2, phaseTauSec: 3.5,
         subOm: 0.60, taraf: 0.15, meendMix: 0.25, meendRatio: 1.33333, autoMeend: false,
         counterSpin: 0.85, lissajous: 0.05, toroid: 0.10, autoMorph: false,
         phaseOff0: 0, phaseOff1: 45, phaseOff2: 90, xySkew: 0, eq: [0, -2, -5, -9, -15, -22],
       },
       'Sunset Marwa Ribbon': {
-        tuningIdx: 7, tonicHz: 69.3, detuneCents: 4.2, jawari: 0.65, sitarBite: 0.65, pluckMode: true, cycleHz: 0.21,
+        tuningIdx: 7, tonicRef: 'a440', tonicNote: 1, tonicOct: 2, tonicFine: 0, // C#2 (69.3 Hz)
+        detuneCents: 4.2, jawari: 0.65, sitarBite: 0.65, pluckMode: true, cycleHz: 0.21,
         glideSec: 3.8, phaseTauSec: 4.5,
         subOm: 0.25, taraf: 0.45, meendMix: 0.48, meendRatio: 1.66667, autoMeend: true,
         counterSpin: -0.25, lissajous: 0.70, toroid: 0.30, autoMorph: true,
         phaseOff0: 0, phaseOff1: 120, phaseOff2: 240, xySkew: -28, eq: [0, -1, -3, -5, -8, -12],
       },
       'Taraf Crystal Mandala': {
-        tuningIdx: 4, tonicHz: 82.4, detuneCents: 1.2, jawari: 0.30, sitarBite: 0.75, pluckMode: false, cycleHz: 0.22,
+        tuningIdx: 4, tonicRef: 'cam60', tonicNote: 7, tonicOct: 2, tonicFine: 0, // 72.0 Hz (24/30/60fps lock!)
+        detuneCents: 1.2, jawari: 0.30, sitarBite: 0.75, pluckMode: false, cycleHz: 0.22,
         glideSec: 3.0, phaseTauSec: 3.5,
         subOm: 0.50, taraf: 0.85, meendMix: 0.0, meendRatio: 1.5, autoMeend: false,
         counterSpin: -0.95, lissajous: 0.0, toroid: 0.25, autoMorph: false,
@@ -573,7 +671,9 @@
       defaultPatches: DEFAULT_PATCHES,
       loadVerb: 'Gliding to',
       capturePatch: () => ({
-        tuningIdx: state.tuningIdx, tonicHz: state.tonicHz, detuneCents: state.detuneCents,
+        tuningIdx: state.tuningIdx,
+        tonicRef: state.tonicRef, tonicNote: state.tonicNote, tonicOct: state.tonicOct, tonicFine: state.tonicFine,
+        tonicHz: state.tonicHz, detuneCents: state.detuneCents,
         jawari: state.jawari, sitarBite: state.sitarBite, pluckMode: state.pluckMode, cycleHz: state.cycleHz,
         glideSec: state.glideSec, phaseTauSec: state.phaseTauSec,
         subOm: state.subOm, taraf: state.taraf, meendMix: state.meendMix,
@@ -584,9 +684,18 @@
         eq: eqCtrl.getValues(),
       }),
       applyPatch: (p) => {
+        const tonicFields = p.tonicRef !== undefined
+          ? {
+              tonicRef: p.tonicRef,
+              tonicNote: p.tonicNote ?? state.tonicNote,
+              tonicOct: p.tonicOct ?? state.tonicOct,
+              tonicFine: p.tonicFine ?? 0,
+            }
+          : decomposeRawHz(p.tonicHz ?? state.tonicHz);
+
         Object.assign(state, {
           tuningIdx: p.tuningIdx ?? state.tuningIdx,
-          tonicHz: p.tonicHz ?? state.tonicHz,
+          ...tonicFields,
           detuneCents: p.detuneCents ?? state.detuneCents,
           jawari: p.jawari ?? state.jawari,
           sitarBite: p.sitarBite ?? state.sitarBite,
@@ -614,7 +723,6 @@
         document.getElementById('auto-meend').checked = state.autoMeend;
         document.getElementById('auto-morph').checked = state.autoMorph;
 
-        setSlider('tonic-hz', state.tonicHz, (v) => `${v.toFixed(1)}Hz`);
         setSlider('detune', state.detuneCents, (v) => `${v.toFixed(1)}c`);
         setSlider('jawari', state.jawari, (v) => v.toFixed(2));
         setSlider('sitar-bite', state.sitarBite, (v) => v.toFixed(2));
@@ -633,7 +741,7 @@
         setSlider('xy-skew', state.xySkew, (v) => `${v}°`);
 
         if (Array.isArray(p.eq)) eqCtrl.setValues(p.eq, 0.05);
-        syncWorklet();
+        updateTonicUiAndSync();
       },
     });
     bindRange('persistence', 'persistence', (v) => `${v}ms`);

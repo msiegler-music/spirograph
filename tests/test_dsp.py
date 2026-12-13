@@ -184,6 +184,30 @@ class TestHypotrochoidMath(unittest.TestCase):
         e_sitar = upper_harmonic_energy(samples_sitar)
         self.assertGreater(e_sitar, e_tanpura * 8.0)
 
+    def test_shruti_tonic_reference_standards(self):
+        cam_lock = [30, 36, 40, 45, 48, 50, 60, 72, 75, 80, 90, 120]
+
+        def compute_tonic_hz(ref: str, note: int, oct_: int, fine: int) -> float:
+            if ref == "cam60":
+                return cam_lock[note] * (2.0 ** (oct_ - 2)) * (2.0 ** (fine / 1200.0))
+            midi = 12 + oct_ * 12 + note + fine / 100.0
+            if ref == "a432":
+                return 432.0 * (2.0 ** ((midi - 69.0) / 12.0))
+            if ref == "om136":
+                return 136.10 * (2.0 ** ((midi - 49.0) / 12.0))
+            if ref == "bin64":
+                return 64.0 * (2.0 ** ((midi - 36.0) / 12.0))
+            return 440.0 * (2.0 ** ((midi - 69.0) / 12.0))
+
+        self.assertAlmostEqual(compute_tonic_hz("a440", 0, 2, 0), 65.40639, places=4)
+        self.assertAlmostEqual(compute_tonic_hz("om136", 1, 2, 0), 68.05, places=4)
+        self.assertAlmostEqual(compute_tonic_hz("om136", 1, 3, 0), 136.10, places=4)
+        self.assertAlmostEqual(compute_tonic_hz("bin64", 0, 2, 0), 64.0, places=6)
+        self.assertAlmostEqual(compute_tonic_hz("bin64", 0, 3, 0), 128.0, places=6)
+        self.assertAlmostEqual(compute_tonic_hz("a432", 9, 1, 0), 54.0, places=6)
+        self.assertAlmostEqual(compute_tonic_hz("cam60", 6, 2, 0), 60.0, places=6)
+        self.assertAlmostEqual(compute_tonic_hz("cam60", 7, 2, 0), 72.0, places=6)
+
     def test_project_structure_and_no_script_processor(self):
         endpoints = ["index.html", "quad-1.html", "drawing.html", "drone.html"]
         required = [

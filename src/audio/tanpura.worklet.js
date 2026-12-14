@@ -115,6 +115,7 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
     this.curY = 0;
     this.velX = 0;
     this.velY = 0;
+    this.emergencyFrames = 0;
 
     this.port.onmessage = (event) => {
       const msg = event.data;
@@ -148,6 +149,7 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
       if (msg.invertX !== undefined) this.invertX = msg.invertX ? -1 : 1;
       if (msg.invertY !== undefined) this.invertY = msg.invertY ? -1 : 1;
       if (msg.swapXY !== undefined) this.swapXY = Boolean(msg.swapXY);
+      if (msg.emergencySnap) this.emergencyFrames = (sampleRate * 0.045) | 0;
     };
   }
 
@@ -167,11 +169,16 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
     const dt = 1 / sr;
     const twoPi = 6.283185307179586;
 
-    // Live Mode portamento / parameter smoothing coefficient
+    // Live Mode portamento / parameter smoothing coefficient (or <36ms emergency galvo rescue snap)
+    const isEmergency = this.emergencyFrames > 0;
+    if (isEmergency) {
+      this.emergencyFrames = this.emergencyFrames > frames ? this.emergencyFrames - frames : 0;
+    }
+    const emAlpha = 1 - Math.exp(-dt / 0.0085);
     const tau = this.liveMode ? this.glideSec * 0.35 : 0.012;
-    const glideAlpha = 1 - Math.exp(-dt / tau);
-    const phaseAlpha = 1 - Math.exp(-dt / Math.max(0.05, this.phaseTauSec));
-    const gainAlpha = 1 - Math.exp(-dt / Math.max(0.05, this.gainTauSec));
+    const glideAlpha = isEmergency ? emAlpha : 1 - Math.exp(-dt / tau);
+    const phaseAlpha = isEmergency ? emAlpha : 1 - Math.exp(-dt / Math.max(0.05, this.phaseTauSec));
+    const gainAlpha = isEmergency ? emAlpha : 1 - Math.exp(-dt / Math.max(0.05, this.gainTauSec));
     const fastAlpha = 1 - Math.exp(-dt / 0.03);
 
     const ratios = TUNINGS[this.tuningIdx] || TUNINGS[0];

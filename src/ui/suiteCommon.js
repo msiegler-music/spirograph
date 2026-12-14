@@ -213,6 +213,20 @@ export function initPatchManager({
   });
 
   refresh();
+
+  return {
+    refresh,
+    saveNamedPatch(name, patchObj) {
+      const clean = String(name || '').trim();
+      if (!clean) return;
+      const patches = getPatches();
+      patches[clean] = patchObj;
+      setPatches(patches);
+      refresh(clean);
+      if (nameInput) nameInput.value = clean;
+      if (statusEl) statusEl.textContent = `Saved "${clean}"`;
+    },
+  };
 }
 
 /**

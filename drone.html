@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Tanpura / Shruti X-Y Laser Drone</title>
   <link rel="stylesheet" href="./src/styles/hud.css" />
+  <link rel="stylesheet" href="./src/styles/rlxf.css" />
   <style>
     .note-grid {
       display: grid;
@@ -300,6 +301,9 @@
       initPatchManager,
       attachRightPanelResets,
     } from './src/ui/suiteCommon.js';
+    import { saveRigPolarity } from './src/ui/sharedPolarity.js';
+    import { GalvoTelemetryMonitor } from './src/rlxf/galvoTelemetry.js';
+    import { initDroneRlxfUI } from './src/ui/droneRlxfUI.js';
 
     const canvas = document.getElementById('scope-canvas');
     const ctx = canvas.getContext('2d');
@@ -381,7 +385,7 @@
       return { tonicRef: 'a440', tonicNote: note, tonicOct: oct, tonicFine: fine };
     }
 
-    function updateTonicUiAndSync() {
+    function updateTonicUiAndSync(emergencySnap = false) {
       state.tonicHz = computeTonicHz(state.tonicRef, state.tonicNote, state.tonicOct, state.tonicFine);
       document.getElementById('tonic-ref').value = state.tonicRef;
       document.getElementById('tonic-note').value = String(state.tonicNote);
@@ -395,10 +399,10 @@
       document.getElementById('tonic-hz-val').textContent = `${state.tonicHz.toFixed(1)}Hz`;
       const sign = state.tonicFine > 0 ? '+' : '';
       document.getElementById('tonic-fine-val').textContent = `${sign}${state.tonicFine}c`;
-      syncWorklet();
+      syncWorklet(emergencySnap);
     }
 
-    function syncWorklet() {
+    function syncWorklet(emergencySnap = false) {
       if (!workletNode) return;
       workletNode.port.postMessage({
         tuningIdx: state.tuningIdx,
@@ -430,10 +434,49 @@
         invertX: state.invertX,
         invertY: state.invertY,
         swapXY: state.swapXY,
+        emergencySnap: Boolean(emergencySnap),
       });
     }
 
     const audioBtn = document.getElementById('audio-btn');
+    async function startAudio() {
+      if (isPlaying) return;
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        audioCtx = new AudioCtx();
+        if (audioCtx.state === 'suspended') await audioCtx.resume();
+        await audioCtx.audioWorklet.addModule(new URL(`./src/audio/tanpura.worklet.js?t=${Date.now()}`, import.meta.url));
+        workletNode = new AudioWorkletNode(audioCtx, 'tanpura-drone-processor', {
+          numberOfInputs: 0,
+          numberOfOutputs: 1,
+          outputChannelCount: [2],
+        });
+
+        eqNodes = createEqChain(audioCtx, eqCtrl.sliders);
+        workletNode.connect(eqNodes[0]);
+        const prev = eqNodes[eqNodes.length - 1];
+
+        // Split L/R after EQ into two AnalyserNodes so canvas renders the live X-Y output
+        const splitter = audioCtx.createChannelSplitter(2);
+        analyserL = audioCtx.createAnalyser();
+        analyserR = audioCtx.createAnalyser();
+        analyserL.fftSize = 1024;
+        analyserR.fftSize = 1024;
+
+        prev.connect(audioCtx.destination);
+        prev.connect(splitter);
+        splitter.connect(analyserL, 0);
+        splitter.connect(analyserR, 1);
+
+        isPlaying = true;
+        audioBtn.textContent = 'Stop Audio';
+        audioBtn.classList.add('live');
+        syncWorklet();
+      } catch (err) {
+        console.error('Failed to start Tanpura AudioWorklet:', err);
+      }
+    }
+
     audioBtn.addEventListener('click', async () => {
       if (isPlaying) {
         if (workletNode) workletNode.disconnect();
@@ -447,40 +490,7 @@
         audioBtn.textContent = 'Start Audio';
         audioBtn.classList.remove('live');
       } else {
-        try {
-          const AudioCtx = window.AudioContext || window.webkitAudioContext;
-          audioCtx = new AudioCtx();
-          if (audioCtx.state === 'suspended') await audioCtx.resume();
-          await audioCtx.audioWorklet.addModule(new URL(`./src/audio/tanpura.worklet.js?t=${Date.now()}`, import.meta.url));
-          workletNode = new AudioWorkletNode(audioCtx, 'tanpura-drone-processor', {
-            numberOfInputs: 0,
-            numberOfOutputs: 1,
-            outputChannelCount: [2],
-          });
-
-          eqNodes = createEqChain(audioCtx, eqCtrl.sliders);
-          workletNode.connect(eqNodes[0]);
-          const prev = eqNodes[eqNodes.length - 1];
-
-          // Split L/R after EQ into two AnalyserNodes so canvas renders the live X-Y output
-          const splitter = audioCtx.createChannelSplitter(2);
-          analyserL = audioCtx.createAnalyser();
-          analyserR = audioCtx.createAnalyser();
-          analyserL.fftSize = 1024;
-          analyserR.fftSize = 1024;
-
-          prev.connect(audioCtx.destination);
-          prev.connect(splitter);
-          splitter.connect(analyserL, 0);
-          splitter.connect(analyserR, 1);
-
-          isPlaying = true;
-          audioBtn.textContent = 'Stop Audio';
-          audioBtn.classList.add('live');
-          syncWorklet();
-        } catch (err) {
-          console.error('Failed to start Tanpura AudioWorklet:', err);
-        }
+        await startAudio();
       }
     });
 
@@ -575,8 +585,17 @@
     bindRange('gain-tau', 'gainTauSec', (v) => `${v.toFixed(1)}s`);
     bindRange('galvo-lpf', 'galvoCutoff', (v) => `${v}Hz`);
 
+    let isApplyingRlxfState = false;
+    let rlxfCtrl = null;
+    const telemetryMonitor = new GalvoTelemetryMonitor(150);
+
     const gainInput = document.getElementById('gain');
     const gainVal = document.getElementById('gain-val');
+    gainInput.addEventListener('input', () => {
+      if (!isApplyingRlxfState && rlxfCtrl) {
+        rlxfCtrl.onManualGainChange(state.gain);
+      }
+    });
     document.getElementById('fade-in-btn').addEventListener('click', () => {
       state.gain = 0.85;
       gainInput.value = '0.85';
@@ -676,24 +695,28 @@
       if (lbl) lbl.textContent = fmt(val);
     }
 
-    initPatchManager({
-      storageKey: 'tanpura_drone_patches_v1',
-      defaultPatches: DEFAULT_PATCHES,
-      loadVerb: 'Gliding to',
-      capturePatch: () => ({
+    function captureFullState() {
+      return {
         tuningIdx: state.tuningIdx,
         tonicRef: state.tonicRef, tonicNote: state.tonicNote, tonicOct: state.tonicOct, tonicFine: state.tonicFine,
         tonicHz: state.tonicHz, detuneCents: state.detuneCents,
         jawari: state.jawari, sitarBite: state.sitarBite, pluckMode: state.pluckMode, cycleHz: state.cycleHz,
-        glideSec: state.glideSec, phaseTauSec: state.phaseTauSec,
+        liveMode: state.liveMode, glideSec: state.glideSec, phaseTauSec: state.phaseTauSec,
         subOm: state.subOm, taraf: state.taraf, meendMix: state.meendMix,
         meendRatio: state.meendRatio, autoMeend: state.autoMeend,
         counterSpin: state.counterSpin, lissajous: state.lissajous, toroid: state.toroid,
         autoMorph: state.autoMorph, phaseOff0: state.phaseOff0, phaseOff1: state.phaseOff1,
         phaseOff2: state.phaseOff2, xySkew: state.xySkew,
+        gain: state.gain, gainTauSec: state.gainTauSec, galvoCutoff: state.galvoCutoff,
+        persistence: state.persistence,
+        invertX: state.invertX, invertY: state.invertY, swapXY: state.swapXY,
         eq: eqCtrl.getValues(),
-      }),
-      applyPatch: (p) => {
+      };
+    }
+
+    function applyFullState(p, { emergencySnap = false, preserveOutputRig = false } = {}) {
+      isApplyingRlxfState = true;
+      try {
         const tonicFields = p.tonicRef !== undefined
           ? {
               tonicRef: p.tonicRef,
@@ -711,6 +734,7 @@
           sitarBite: p.sitarBite ?? state.sitarBite,
           pluckMode: p.pluckMode ?? state.pluckMode,
           cycleHz: p.cycleHz ?? state.cycleHz,
+          liveMode: preserveOutputRig ? state.liveMode : (p.liveMode ?? state.liveMode),
           glideSec: p.glideSec ?? state.glideSec,
           phaseTauSec: p.phaseTauSec ?? state.phaseTauSec,
           subOm: p.subOm ?? state.subOm,
@@ -728,10 +752,29 @@
           xySkew: p.xySkew ?? state.xySkew,
         });
 
+        if (!preserveOutputRig) {
+          if (p.gain !== undefined) state.gain = p.gain;
+          if (p.gainTauSec !== undefined) state.gainTauSec = p.gainTauSec;
+          if (p.galvoCutoff !== undefined) state.galvoCutoff = p.galvoCutoff;
+          if (p.persistence !== undefined) state.persistence = p.persistence;
+          if (p.invertX !== undefined) state.invertX = Boolean(p.invertX);
+          if (p.invertY !== undefined) state.invertY = Boolean(p.invertY);
+          if (p.swapXY !== undefined) state.swapXY = Boolean(p.swapXY);
+        }
+
         document.getElementById('tuning').value = String(state.tuningIdx);
         document.getElementById('pluck-mode').checked = state.pluckMode;
+        document.getElementById('live-mode').checked = state.liveMode;
         document.getElementById('auto-meend').checked = state.autoMeend;
         document.getElementById('auto-morph').checked = state.autoMorph;
+        document.getElementById('invert-x').checked = state.invertX;
+        document.getElementById('invert-y').checked = state.invertY;
+        document.getElementById('swap-xy').checked = state.swapXY;
+        if (!preserveOutputRig) saveRigPolarity(state);
+
+        noteBtns.forEach((b) => {
+          b.classList.toggle('active', Math.abs(Number(b.dataset.ratio) - state.meendRatio) < 0.002);
+        });
 
         setSlider('detune', state.detuneCents, (v) => `${v.toFixed(1)}c`);
         setSlider('jawari', state.jawari, (v) => v.toFixed(2));
@@ -749,13 +792,37 @@
         setSlider('phase-1', state.phaseOff1, (v) => `${v}°`);
         setSlider('phase-2', state.phaseOff2, (v) => `${v}°`);
         setSlider('xy-skew', state.xySkew, (v) => `${v}°`);
+        setSlider('gain', state.gain, (v) => v.toFixed(2));
+        setSlider('gain-tau', state.gainTauSec, (v) => `${v.toFixed(1)}s`);
+        setSlider('galvo-lpf', state.galvoCutoff, (v) => `${v}Hz`);
+        setSlider('persistence', state.persistence, (v) => `${v}ms`);
 
-        if (Array.isArray(p.eq)) eqCtrl.setValues(p.eq, 0.05);
-        updateTonicUiAndSync();
-      },
+        if (Array.isArray(p.eq)) eqCtrl.setValues(p.eq, emergencySnap ? 0.008 : 0.05);
+        updateTonicUiAndSync(emergencySnap);
+      } finally {
+        isApplyingRlxfState = false;
+      }
+    }
+
+    const patchManager = initPatchManager({
+      storageKey: 'tanpura_drone_patches_v1',
+      defaultPatches: DEFAULT_PATCHES,
+      loadVerb: 'Gliding to',
+      capturePatch: captureFullState,
+      applyPatch: (p) => applyFullState(p, { emergencySnap: false, preserveOutputRig: true }),
     });
     bindRange('persistence', 'persistence', (v) => `${v}ms`);
     attachRightPanelResets(document.getElementById('hud-right'));
+
+    rlxfCtrl = initDroneRlxfUI({
+      captureFullState,
+      applyFullState,
+      telemetryMonitor,
+      seedPatches: Object.values(DEFAULT_PATCHES),
+      patchManager,
+      ensureAudioStarted: startAudio,
+      isAudioPlaying: () => isPlaying,
+    });
 
     function resize() {
       canvas.width = window.innerWidth;
@@ -781,6 +848,7 @@
       if (isPlaying && analyserL && analyserR) {
         analyserL.getFloatTimeDomainData(bufL);
         analyserR.getFloatTimeDomainData(bufR);
+        telemetryMonitor.pushFrame(bufL, bufR, audioCtx ? audioCtx.sampleRate : 48000);
 
         ctx.strokeStyle = '#38ff7a';
         ctx.lineWidth = 1.6;
@@ -798,6 +866,8 @@
         ctx.textAlign = 'center';
         ctx.fillText('Click "Start Audio" to ignite the live X-Y laser mandala', cx, cy);
       }
+
+      if (rlxfCtrl) rlxfCtrl.tickFrame(now, isPlaying);
 
       requestAnimationFrame(frame);
     }

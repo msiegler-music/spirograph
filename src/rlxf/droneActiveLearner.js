@@ -43,8 +43,8 @@ export const DRONE_VAR_SPECS = [
   { key: 'cycleHz', label: 'Cycle Rate', group: 'Jawari', modality: 'both', type: 'float', min: 0.05, max: 1.2, step: 0.01 },
 
   // Live Mode & Layers (4)
-  { key: 'liveMode', label: 'Live Glide', group: 'Layers', modality: 'both', type: 'bool', preferTrue: 0.88 },
-  { key: 'glideSec', label: 'Pitch Glide', group: 'Layers', modality: 'sound', type: 'float', min: 0.2, max: 6.5, step: 0.1 },
+  { key: 'liveMode', label: 'Live Glide', group: 'Layers', modality: 'both', type: 'bool', defaultPinned: true },
+  { key: 'glideSec', label: 'Pitch Glide', group: 'Layers', modality: 'sound', type: 'float', min: 0.9, max: 6.5, step: 0.1 },
   { key: 'subOm', label: 'Sub-Om', group: 'Layers', modality: 'both', type: 'float', min: 0, max: 1, step: 0.01 },
   { key: 'taraf', label: 'Taraf Shim', group: 'Layers', modality: 'sound', type: 'float', min: 0, max: 1, step: 0.01 },
 
@@ -55,7 +55,7 @@ export const DRONE_VAR_SPECS = [
 
   // Output, Galvo Filter & Rig Safety (7)
   { key: 'gain', label: 'Output Gain', group: 'Output', modality: 'both', type: 'float', min: 0.35, max: 1.5, step: 0.01, safetyCapped: true },
-  { key: 'gainTauSec', label: 'Gain Glide', group: 'Output', modality: 'sound', type: 'float', min: 0.2, max: 6.0, step: 0.1 },
+  { key: 'gainTauSec', label: 'Gain Glide', group: 'Output', modality: 'sound', type: 'float', min: 0.8, max: 6.0, step: 0.1 },
   { key: 'persistence', label: 'Trail (ms)', group: 'Output', modality: 'image', type: 'int', min: 20, max: 850, step: 10 },
   { key: 'galvoCutoff', label: 'Galvo LPF', group: 'Output', modality: 'image', type: 'int', min: 150, max: 3500, step: 25, logScale: true },
   { key: 'invertX', label: 'Inv X', group: 'Rig', modality: 'rig', type: 'bool', defaultPinned: true },
@@ -81,7 +81,7 @@ export const DRONE_VAR_SPECS = [
   { key: 'phaseOff1', label: 'Str 2 Phase', group: 'Phases', modality: 'image', type: 'circular', min: 0, max: 360, step: 1 },
   { key: 'phaseOff2', label: 'Str 3 Phase', group: 'Phases', modality: 'image', type: 'circular', min: 0, max: 360, step: 1 },
   { key: 'xySkew', label: 'X-Y Skew', group: 'Phases', modality: 'image', type: 'int', min: -90, max: 90, step: 1 },
-  { key: 'phaseTauSec', label: 'Geo/Ph Glide', group: 'Phases', modality: 'image', type: 'float', min: 0.2, max: 7.0, step: 0.1 },
+  { key: 'phaseTauSec', label: 'Geo/Ph Glide', group: 'Phases', modality: 'image', type: 'float', min: 1.0, max: 7.0, step: 0.1 },
 ];
 
 /**
@@ -350,6 +350,7 @@ export class DroneActiveLearner {
   }
 
   _initCleanTrajectoryState() {
+    this.initialAnchor.liveMode = true;
     this.imageHead.reset();
     this.soundHead.reset();
     this.safetyHead.reset();

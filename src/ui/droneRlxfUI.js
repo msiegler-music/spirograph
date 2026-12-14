@@ -23,6 +23,14 @@ const AV_MODES = [
   { balance: 0.15, label: '🎵 Sound 85%' },
 ];
 
+const CRUISE_PACES = {
+  '10':  { ms: 10500,  glideMin: 3.2, phaseMin: 3.6,  gainMin: 2.6 },
+  '25':  { ms: 25000,  glideMin: 5.5, phaseMin: 6.5,  gainMin: 4.0 },
+  '45':  { ms: 45000,  glideMin: 7.0, phaseMin: 9.0,  gainMin: 5.5 },
+  '90':  { ms: 90000,  glideMin: 8.0, phaseMin: 11.5, gainMin: 7.0 },
+  '180': { ms: 180000, glideMin: 8.0, phaseMin: 12.0, gainMin: 8.0 },
+};
+
 export function initDroneRlxfUI({
   captureFullState,
   applyFullState,
@@ -37,6 +45,8 @@ export function initDroneRlxfUI({
 
   let avModeIdx = 0;
   let savedEnsembles = [];
+  let savedVibes = [];
+  let activeFrozenVibe = null; // { id, name, learner }
   let ensembleModeActive = false;
   let ensembleMemberIds = new Set();
   let ensembleStrategy = 'specialist';
@@ -87,25 +97,50 @@ export function initDroneRlxfUI({
         <button type="button" class="rlxf-foot-btn" id="rlxf-ens-load-btn">Load Set</button>
         <button type="button" class="rlxf-foot-btn" id="rlxf-ens-del-btn">Del</button>
       </div>
+      <div class="rlxf-ens-controls" style="margin-top:6px;">
+        <span style="font-size:10px;color:#ffe680;">✨ Frozen Vibes:</span>
+        <select id="rlxf-vibe-list" style="flex:1;min-width:140px;"></select>
+        <button type="button" class="rlxf-foot-btn" id="rlxf-vibe-play-btn" title="Load frozen, reproducible Vibe (read-only)">Play Vibe 🔒</button>
+        <button type="button" class="rlxf-foot-btn" id="rlxf-vibe-del-btn">Del</button>
+      </div>
     </div>
 
     <!-- Main Dock Header -->
     <div class="rlxf-header">
       <div class="rlxf-title-wrap">
-        <span class="rlxf-title">RLXF Active</span>
+        <span class="rlxf-title">RLXF</span>
+        <div class="rlxf-mode-seg" title="Switch between Build (vote & train) and Run (pick a vibe & cruise)">
+          <button type="button" id="rlxf-mode-build" class="active">Build</button>
+          <button type="button" id="rlxf-mode-run">Run</button>
+        </div>
         <span class="rlxf-phase-badge" id="rlxf-phase-badge">SEEDING ANCHOR</span>
         <span class="rlxf-sync-pill" id="rlxf-sync-pill">● Connecting…</span>
       </div>
       <div class="rlxf-head-actions">
-        <button type="button" class="rlxf-foot-btn" id="rlxf-av-mode-btn" title="Cycle Pareto objective balance between Image and Sound">⚖️ AV 50/50</button>
-        <button type="button" class="rlxf-foot-btn" id="rlxf-deal-btn" title="Deal next candidate [N]">Deal [N]</button>
+        <button type="button" class="rlxf-foot-btn rlxf-build-only" id="rlxf-av-mode-btn" title="Cycle Pareto objective balance between Image and Sound">⚖️ AV 50/50</button>
+        <button type="button" class="rlxf-foot-btn rlxf-build-only" id="rlxf-deal-btn" title="Deal next candidate [N]">Deal [N]</button>
         <button type="button" class="rlxf-foot-btn" id="rlxf-collapse-btn" title="Minimize dock">▾</button>
       </div>
     </div>
 
     <div class="rlxf-body">
+      <!-- Run Mode Bar: Pick Vibe + Cruise + Emergency Slew -->
+      <div id="rlxf-run-bar">
+        <select id="rlxf-run-source" title="Pick a Frozen Vibe or Trajectory to cruise"></select>
+        <button type="button" class="rlxf-foot-btn cruise-btn" id="rlxf-run-cruise-btn" title="Start/stop Auto-Cruise">✦ Cruise</button>
+        <select id="rlxf-run-pace" class="rlxf-foot-select" title="Cruise pace">
+          <option value="10">10s</option>
+          <option value="25" selected>25s</option>
+          <option value="45">45s</option>
+          <option value="90">90s</option>
+          <option value="180">3m</option>
+        </select>
+        <button type="button" class="rlxf-foot-btn" id="rlxf-run-next-btn" title="Glide to next patch [N]">Next [N]</button>
+        <button type="button" class="rlxf-mini-btn danger" id="rlxf-run-slew-btn" title="Emergency galvo rescue [S / Space]">⚡ Slew</button>
+      </div>
+
       <!-- Isolated Trajectory Switcher / Rename / New / Fork / Undo / Drop Bar -->
-      <div class="rlxf-traj-bar">
+      <div class="rlxf-traj-bar rlxf-build-only">
         <span style="font-size:10px;color:var(--text-muted);">TRAJ:</span>
         <select id="rlxf-traj-select" title="Switch between isolated learning trajectories"></select>
         <button type="button" class="rlxf-mini-btn" id="rlxf-traj-rename-btn" title="Rename active trajectory">✎</button>
@@ -119,7 +154,7 @@ export function initDroneRlxfUI({
       <canvas id="rlxf-meter-canvas" width="580" height="42"></canvas>
 
       <!-- Convergence Gauge -->
-      <div class="rlxf-conv-row">
+      <div class="rlxf-conv-row rlxf-build-only">
         <span style="font-size:10px;color:var(--text-muted);width:76px;flex-shrink:0;">CONVERGENCE</span>
         <div class="rlxf-conv-track" title="76% threshold line (requires >=12 votes & >=70% pre-vote Oracle accuracy)">
           <div class="rlxf-conv-threshold"></div>
@@ -128,7 +163,7 @@ export function initDroneRlxfUI({
         <span class="rlxf-conv-pct" id="rlxf-conv-pct">0% · 0v</span>
       </div>
 
-      <div class="rlxf-pillars">
+      <div class="rlxf-pillars rlxf-build-only">
         <span id="rlxf-pil-oracle">Oracle: warming</span>
         <span id="rlxf-pil-uncert">Collapse: 0%</span>
         <span id="rlxf-pil-cov">36-Var Path: 0%</span>
@@ -140,7 +175,7 @@ export function initDroneRlxfUI({
       </div>
 
       <!-- Row 1: Joint & Split Sound/Image Votes -->
-      <div class="rlxf-vote-grid">
+      <div class="rlxf-vote-grid rlxf-build-only">
         <button type="button" class="rlxf-btn" data-vote="meh" title="Both Image & Sound are meh [1 or ↓]">
           <span>👎 Both Meh</span><span class="kbd">[1 / ↓]</span>
         </button>
@@ -159,7 +194,7 @@ export function initDroneRlxfUI({
       </div>
 
       <!-- Row 2: Hardware & Modality Vetoes + A/B -->
-      <div class="rlxf-vote-grid">
+      <div class="rlxf-vote-grid rlxf-build-only">
         <button type="button" class="rlxf-btn slew" data-vote="slew_trip" title="Instant <36ms emergency galvo retreat + lower slew limit [S or Space]">
           <span>⚡ Slew Trip</span><span class="kbd">[S / Spc]</span>
         </button>
@@ -177,17 +212,27 @@ export function initDroneRlxfUI({
         </button>
       </div>
 
-      <!-- Footer: Auto-Cruise, Ensembles, Save Banger, 39-Var Weights -->
-      <div class="rlxf-footer">
-        <div style="display:flex;gap:5px;align-items:center;">
+      <!-- Footer: Auto-Cruise + Pace, Ensembles, Save Banger, 39-Var Weights -->
+      <div class="rlxf-footer rlxf-build-only">
+        <div style="display:flex;gap:4px;align-items:center;">
           <button type="button" class="rlxf-foot-btn cruise-btn" id="rlxf-cruise-btn" title="Endlessly glide through converged Pareto bangers (or active Ensemble)">
             ✦ Auto-Cruise
           </button>
+          <select id="rlxf-cruise-pace" class="rlxf-foot-select" title="Auto-Cruise cycle duration (automatically scales glide smoothness)">
+            <option value="10">10s</option>
+            <option value="25" selected>25s</option>
+            <option value="45">45s</option>
+            <option value="90">90s</option>
+            <option value="180">3m</option>
+          </select>
           <button type="button" class="rlxf-foot-btn" id="rlxf-ens-btn" title="Build & deal from Multi-Session Ensemble Sets">
             🎛 Ensembles
           </button>
-          <button type="button" class="rlxf-foot-btn" id="rlxf-save-banger-btn" title="Save current patch into Drone Patches dropdown">
-            💾 Save Patch
+          <button type="button" class="rlxf-foot-btn" id="rlxf-save-banger-btn" title="Save current single patch into Drone Patches dropdown">
+            💾 Patch
+          </button>
+          <button type="button" class="rlxf-foot-btn" id="rlxf-save-vibe-btn" title="Freeze this trajectory's learned generative model into a reproducible Vibe">
+            ✨ Save Vibe
           </button>
         </div>
         <div style="display:flex;gap:5px;align-items:center;">
@@ -213,6 +258,12 @@ export function initDroneRlxfUI({
   const diffsEl = document.getElementById('rlxf-diffs');
   const abBtn = document.getElementById('rlxf-ab-btn');
   const cruiseBtn = document.getElementById('rlxf-cruise-btn');
+  const cruisePaceSel = /** @type {HTMLSelectElement} */ (document.getElementById('rlxf-cruise-pace'));
+  const modeBuildBtn = document.getElementById('rlxf-mode-build');
+  const modeRunBtn = document.getElementById('rlxf-mode-run');
+  const runSourceSel = /** @type {HTMLSelectElement} */ (document.getElementById('rlxf-run-source'));
+  const runCruiseBtn = document.getElementById('rlxf-run-cruise-btn');
+  const runPaceSel = /** @type {HTMLSelectElement} */ (document.getElementById('rlxf-run-pace'));
   const ensBtn = document.getElementById('rlxf-ens-btn');
   const avModeBtn = document.getElementById('rlxf-av-mode-btn');
   const trajSelect = /** @type {HTMLSelectElement} */ (document.getElementById('rlxf-traj-select'));
@@ -228,6 +279,7 @@ export function initDroneRlxfUI({
   const ensToggleBtn = document.getElementById('rlxf-ens-toggle-btn');
   const ensNameInp = /** @type {HTMLInputElement} */ (document.getElementById('rlxf-ens-name'));
   const ensSavedSel = /** @type {HTMLSelectElement} */ (document.getElementById('rlxf-ens-saved-list'));
+  const vibeListSel = /** @type {HTMLSelectElement} */ (document.getElementById('rlxf-vibe-list'));
 
   let transitionStartMs = performance.now();
   let morphTauPitch = 0.85;
@@ -236,13 +288,22 @@ export function initDroneRlxfUI({
   let isComparingPrev = false;
   let isAutoCruising = false;
   let lastCruiseStepMs = 0;
-  const CRUISE_INTERVAL_MS = 8500;
+  let activePaceKey = '25';
+  try {
+    const savedPace = localStorage.getItem('drone_rlxf_cruise_pace');
+    if (savedPace && savedPace in CRUISE_PACES) activePaceKey = savedPace;
+  } catch {
+    // ignore storage errors
+  }
+  cruisePaceSel.value = activePaceKey;
+  runPaceSel.value = activePaceKey;
+  let cruiseIntervalMs = CRUISE_PACES[activePaceKey].ms;
   let rescueTimerId = 0;
   let serverOnline = false;
   let lastConvPct = 0;
 
   function activeLearner() {
-    return fleet.activeLearner;
+    return activeFrozenVibe ? activeFrozenVibe.learner : fleet.activeLearner;
   }
 
   function beginMorphTracking(targetPatch, isEmergency = false) {
@@ -328,7 +389,9 @@ export function initDroneRlxfUI({
     const delta = c.pct - lastConvPct;
     lastConvPct = c.pct;
 
-    if (ensembleModeActive) {
+    if (activeFrozenVibe) {
+      phaseBadgeEl.textContent = `VIBE: ${activeFrozenVibe.name.slice(0, 18)} 🔒`;
+    } else if (ensembleModeActive) {
       phaseBadgeEl.textContent = `ENSEMBLE (${ensembleMemberIds.size})${freezeEnsembleWeights ? ' 🔒' : ''}`;
     } else {
       phaseBadgeEl.textContent = c.phase;
@@ -348,8 +411,48 @@ export function initDroneRlxfUI({
     ensBtn.classList.toggle('ens-on', ensembleModeActive);
 
     renderTrajectorySelector();
+    renderRunSourceSelector();
     if (varsDrawer.classList.contains('open')) renderVarsDrawer();
     if (ensDrawer.classList.contains('open')) renderEnsembleDrawer();
+  }
+
+  function renderRunSourceSelector() {
+    runSourceSel.innerHTML = '';
+    if (savedVibes.length > 0) {
+      const grp = document.createElement('optgroup');
+      grp.label = '✨ Frozen Vibes (Reproducible)';
+      for (const vb of savedVibes) {
+        const opt = document.createElement('option');
+        opt.value = `vibe:${vb.id}`;
+        const vc = Array.isArray(vb.votes) ? vb.votes.length : 0;
+        opt.textContent = `✨ ${vb.name} (${vc}v 🔒)`;
+        if (activeFrozenVibe && activeFrozenVibe.id === vb.id) opt.selected = true;
+        grp.appendChild(opt);
+      }
+      runSourceSel.appendChild(grp);
+    }
+    const tGrp = document.createElement('optgroup');
+    tGrp.label = '🧪 Live Trajectories';
+    for (const l of fleet.learners.values()) {
+      const c = l.getConvergenceMetrics();
+      const opt = document.createElement('option');
+      opt.value = `traj:${l.trajectoryId}`;
+      opt.textContent = `${l.trajectoryName} (${c.pct}%${c.isConverged ? ' ✦' : ''})`;
+      if (!activeFrozenVibe && !ensembleModeActive && l.trajectoryId === fleet.activeTrajectoryId) opt.selected = true;
+      tGrp.appendChild(opt);
+    }
+    runSourceSel.appendChild(tGrp);
+    if (savedEnsembles.length > 0) {
+      const eGrp = document.createElement('optgroup');
+      eGrp.label = '🎛 Ensembles';
+      for (const ens of savedEnsembles) {
+        const opt = document.createElement('option');
+        opt.value = `ens:${ens.id}`;
+        opt.textContent = `🎛 ${ens.name}`;
+        eGrp.appendChild(opt);
+      }
+      runSourceSel.appendChild(eGrp);
+    }
   }
 
   function renderVarsDrawer() {
@@ -444,6 +547,24 @@ export function initDroneRlxfUI({
         ensSavedSel.appendChild(opt);
       }
     }
+
+    // Populate saved Frozen Reproducible Vibes
+    vibeListSel.innerHTML = '';
+    if (savedVibes.length === 0) {
+      const opt = document.createElement('option');
+      opt.value = '';
+      opt.textContent = '-- No saved vibes yet --';
+      vibeListSel.appendChild(opt);
+    } else {
+      for (const vb of savedVibes) {
+        const opt = document.createElement('option');
+        opt.value = vb.id;
+        const vc = Array.isArray(vb.votes) ? vb.votes.length : 0;
+        opt.textContent = `${vb.name} (${vc}v 🔒)`;
+        if (activeFrozenVibe && activeFrozenVibe.id === vb.id) opt.selected = true;
+        vibeListSel.appendChild(opt);
+      }
+    }
   }
 
   async function apiPost(route, payload) {
@@ -485,6 +606,15 @@ export function initDroneRlxfUI({
       lastDealtSourceId = activeLearner().trajectoryId;
       lastDealtLabel = '';
     }
+    if (isAutoCruising) {
+      const pace = CRUISE_PACES[activePaceKey] || CRUISE_PACES['25'];
+      nextPatch.liveMode = true;
+      nextPatch.glideSec = Math.max(pace.glideMin, Number(nextPatch.glideSec ?? pace.glideMin));
+      nextPatch.phaseTauSec = Math.max(pace.phaseMin, Number(nextPatch.phaseTauSec ?? pace.phaseMin));
+      nextPatch.gainTauSec = Math.max(pace.gainMin, Number(nextPatch.gainTauSec ?? pace.gainMin));
+    } else if (activeLearner().pinned.liveMode) {
+      nextPatch.liveMode = true;
+    }
     applyFullState(nextPatch, { emergencySnap: false });
     beginMorphTracking(nextPatch, false);
     renderDiffChips();
@@ -506,21 +636,24 @@ export function initDroneRlxfUI({
     const telemSnap = telemetryMonitor.snapshotForVote();
 
     // Hardware slew trips ALWAYS update safety ceiling even when frozen so galvos stay protected!
-    const shouldUpdateModel = !ensembleModeActive || !freezeEnsembleWeights || voteKey === 'slew_trip';
+    const isFrozen = Boolean(activeFrozenVibe) || (ensembleModeActive && freezeEnsembleWeights);
+    const shouldUpdateModel = !isFrozen || voteKey === 'slew_trip';
 
     if (shouldUpdateModel && targetLearner) {
       const voteRecord = targetLearner.recordVote(voteKey, votedPatch, telemSnap);
       updateConvergenceUI();
-      const res = await apiPost('/api/rlxf/vote', {
-        trajectoryId: targetLearner.trajectoryId,
-        ...voteRecord,
-        learnerSummary: targetLearner.buildSummaryReport(),
-      });
-      if (res && res.ok) {
-        syncPillEl.textContent = `● Synced (${fleet.learners.size}T)`;
+      if (!activeFrozenVibe) {
+        const res = await apiPost('/api/rlxf/vote', {
+          trajectoryId: targetLearner.trajectoryId,
+          ...voteRecord,
+          learnerSummary: targetLearner.buildSummaryReport(),
+        });
+        if (res && res.ok) {
+          syncPillEl.textContent = `● Synced (${fleet.learners.size}T)`;
+        }
       }
     } else {
-      renderDiffChips(`🔒 Frozen Ensemble audition (${voteKey}) — dealing next…`);
+      renderDiffChips(`🔒 Frozen ${activeFrozenVibe ? 'Vibe' : 'Ensemble'} audition — dealing next…`);
     }
 
     if (voteKey === 'slew_trip') {
@@ -562,6 +695,7 @@ export function initDroneRlxfUI({
   // --- Isolated Trajectory Controls (Select / + New / Fork / Undo / Drop) ---
   trajSelect.addEventListener('change', async () => {
     const id = trajSelect.value;
+    activeFrozenVibe = null;
     fleet.selectTrajectory(id);
     ensembleModeActive = false;
     lastConvPct = activeLearner().getConvergenceMetrics().pct;
@@ -785,14 +919,144 @@ export function initDroneRlxfUI({
     }
   });
 
-  cruiseBtn.addEventListener('click', async () => {
+  function setPace(k) {
+    if (!(k in CRUISE_PACES)) return;
+    activePaceKey = k;
+    cruiseIntervalMs = CRUISE_PACES[k].ms;
+    cruisePaceSel.value = k;
+    runPaceSel.value = k;
+    try {
+      localStorage.setItem('drone_rlxf_cruise_pace', k);
+    } catch {
+      // ignore
+    }
+    if (isAutoCruising) {
+      renderDiffChips(`✦ Cruise pace → ${cruisePaceSel.options[cruisePaceSel.selectedIndex].text}`);
+    }
+  }
+  cruisePaceSel.addEventListener('change', () => setPace(cruisePaceSel.value));
+  runPaceSel.addEventListener('change', () => setPace(runPaceSel.value));
+
+  async function toggleCruise() {
     isAutoCruising = !isAutoCruising;
     cruiseBtn.classList.toggle('cruise-on', isAutoCruising);
+    runCruiseBtn.classList.toggle('cruise-on', isAutoCruising);
     cruiseBtn.textContent = isAutoCruising ? '✦ Cruising…' : '✦ Auto-Cruise';
+    runCruiseBtn.textContent = isAutoCruising ? '✦ Cruising…' : '✦ Cruise';
     if (isAutoCruising) {
       lastCruiseStepMs = performance.now();
       await dealNextCandidate('exploit');
     }
+  }
+  cruiseBtn.addEventListener('click', toggleCruise);
+  runCruiseBtn.addEventListener('click', toggleCruise);
+
+  async function setDockMode(mode) {
+    const isRun = mode === 'run';
+    dock.classList.toggle('run-mode', isRun);
+    modeBuildBtn.classList.toggle('active', !isRun);
+    modeRunBtn.classList.toggle('active', isRun);
+    if (isRun) {
+      varsDrawer.classList.remove('open');
+      ensDrawer.classList.remove('open');
+      renderRunSourceSelector();
+      if (!isAutoCruising) {
+        await toggleCruise();
+      }
+    }
+  }
+  modeBuildBtn.addEventListener('click', () => setDockMode('build'));
+  modeRunBtn.addEventListener('click', () => setDockMode('run'));
+
+  runSourceSel.addEventListener('change', async () => {
+    const val = runSourceSel.value;
+    if (val.startsWith('vibe:')) {
+      const id = val.slice(5);
+      const vb = savedVibes.find((v) => v.id === id);
+      if (!vb) return;
+      const tempFleet = new DroneTrajectoryEnsemble({
+        initialPatch: vb.anchorPatch || captureFullState(),
+        seedPatches,
+      });
+      const frozenLearner = tempFleet.upsertTrajectory(vb);
+      activeFrozenVibe = { id: vb.id, name: vb.name, learner: frozenLearner };
+      ensembleModeActive = false;
+      updateConvergenceUI();
+      await dealNextCandidate('exploit');
+      renderDiffChips(`✨ Loaded frozen Vibe "${vb.name}" (${frozenLearner.votes.length}v 🔒)`);
+    } else if (val.startsWith('traj:')) {
+      const id = val.slice(5);
+      activeFrozenVibe = null;
+      ensembleModeActive = false;
+      fleet.selectTrajectory(id);
+      updateConvergenceUI();
+      await dealNextCandidate('exploit');
+    } else if (val.startsWith('ens:')) {
+      const id = val.slice(4);
+      const found = savedEnsembles.find((e) => e.id === id);
+      if (!found) return;
+      activeFrozenVibe = null;
+      ensembleMemberIds = new Set((found.trajectoryIds || []).filter((tid) => fleet.learners.has(tid)));
+      ensembleStrategy = found.strategy || 'specialist';
+      freezeEnsembleWeights = found.freezeWeights !== false;
+      ensembleModeActive = ensembleMemberIds.size > 0;
+      updateConvergenceUI();
+      if (ensembleModeActive) await dealNextCandidate('exploit');
+    }
+  });
+
+  document.getElementById('rlxf-run-next-btn').addEventListener('click', () => {
+    dealNextCandidate('exploit');
+  });
+  document.getElementById('rlxf-run-slew-btn').addEventListener('click', () => {
+    handleVote('slew_trip');
+  });
+
+  document.getElementById('rlxf-save-vibe-btn').addEventListener('click', async () => {
+    const l = fleet.activeLearner;
+    const defaultName = l.trajectoryName.replace(/\s*\(from.*$/i, '') + ' Vibe';
+    const entered = window.prompt('Save frozen reproducible Vibe (category/name):', defaultName);
+    if (entered === null) return;
+    const clean = entered.trim() || defaultName;
+    const res = await apiPost('/api/rlxf/vibe/save', {
+      trajectoryId: l.trajectoryId,
+      name: clean,
+      avBalance: l.avBalance,
+      gainCeiling: l.gainCeiling,
+      learnedSlewLimitKfs: l.learnedSlewLimitKfs,
+      summary: l.buildSummaryReport(),
+    });
+    if (res && res.ok) {
+      savedVibes = res.vibes || savedVibes;
+      if (ensDrawer.classList.contains('open')) renderEnsembleDrawer();
+      renderDiffChips(`✨ Saved frozen Vibe "${clean}" (${l.votes.length}v 🔒)`);
+    }
+  });
+
+  document.getElementById('rlxf-vibe-play-btn').addEventListener('click', async () => {
+    const id = vibeListSel.value;
+    const vb = savedVibes.find((v) => v.id === id);
+    if (!vb) return;
+    const tempFleet = new DroneTrajectoryEnsemble({
+      initialPatch: vb.anchorPatch || captureFullState(),
+      seedPatches,
+    });
+    const frozenLearner = tempFleet.upsertTrajectory(vb);
+    activeFrozenVibe = { id: vb.id, name: vb.name, learner: frozenLearner };
+    ensembleModeActive = false;
+    updateConvergenceUI();
+    await dealNextCandidate('exploit');
+    renderDiffChips(`✨ Loaded frozen Vibe "${vb.name}" (${frozenLearner.votes.length}v 🔒)`);
+  });
+
+  document.getElementById('rlxf-vibe-del-btn').addEventListener('click', async () => {
+    const id = vibeListSel.value;
+    if (!id) return;
+    const res = await apiPost('/api/rlxf/vibe/delete', { vibeId: id });
+    if (res && res.ok) savedVibes = res.vibes || [];
+    if (activeFrozenVibe && activeFrozenVibe.id === id) activeFrozenVibe = null;
+    renderEnsembleDrawer();
+    updateConvergenceUI();
   });
 
   document.getElementById('rlxf-save-banger-btn').addEventListener('click', async () => {
@@ -893,11 +1157,14 @@ export function initDroneRlxfUI({
           ensembleMemberIds = new Set([fleet.activeTrajectoryId]);
         }
         savedEnsembles = Array.isArray(data.ensembles) ? data.ensembles : [];
+        savedVibes = Array.isArray(data.vibes) ? data.vibes : [];
         syncPillEl.textContent = `● Synced (${fleet.learners.size}T)`;
         syncPillEl.classList.add('online');
         const restored = activeLearner();
         if (restored.votes.length > 0) {
-          applyFullState(restored.lastSafePatch, { emergencySnap: false });
+          const safeStart = clonePatch(restored.lastSafePatch);
+          safeStart.liveMode = true;
+          applyFullState(safeStart, { emergencySnap: false });
           renderDiffChips(`Restored ${restored.votes.length} votes from "${restored.trajectoryName}" — click Start Audio or Deal [N]`);
         }
         lastConvPct = restored.getConvergenceMetrics().pct;
@@ -913,7 +1180,7 @@ export function initDroneRlxfUI({
    * Zero-allocation 60fps render hook called from drone.html's `requestAnimationFrame` loop.
    */
   function tickFrame(now, playing) {
-    if (isAutoCruising && playing && now - lastCruiseStepMs >= CRUISE_INTERVAL_MS) {
+    if (isAutoCruising && playing && now - lastCruiseStepMs >= cruiseIntervalMs) {
       lastCruiseStepMs = now;
       dealNextCandidate('exploit');
     }
@@ -962,6 +1229,13 @@ export function initDroneRlxfUI({
     mCtx.arc(beadX, yTop, 5, 0, 6.2831853);
     mCtx.fillStyle = settled ? (ensembleModeActive ? '#72d6ff' : '#38ff7a') : '#ffe066';
     mCtx.fill();
+
+    // Subtle gold dwell progress underline during Auto-Cruise
+    if (isAutoCruising && playing) {
+      const dwellFrac = Math.min(1, Math.max(0, (now - lastCruiseStepMs) / cruiseIntervalMs));
+      mCtx.fillStyle = 'rgba(255, 224, 102, 0.72)';
+      mCtx.fillRect(trackX0, yTop + 5, trackLen * dwellFrac, 1.5);
+    }
 
     mCtx.textAlign = 'right';
     if (isComparingPrev) {

@@ -27,6 +27,7 @@ from urllib.parse import urlparse
 ROOT_DIR = Path(__file__).resolve().parent
 DATA_DIR = ROOT_DIR / "data"
 TRAJ_DIR = DATA_DIR / "trajectories"
+VIBES_DIR = DATA_DIR / "vibes"
 ARCHIVE_DIR = DATA_DIR / "archive"
 ENSEMBLES_PATH = DATA_DIR / "ensembles.json"
 VOTES_PATH = DATA_DIR / "rlxf_drone_votes.jsonl"  # legacy mirror / active log
@@ -54,7 +55,26 @@ def _safe_id(raw: str) -> str:
 def ensure_data_dirs() -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     TRAJ_DIR.mkdir(parents=True, exist_ok=True)
+    VIBES_DIR.mkdir(parents=True, exist_ok=True)
     ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _vibe_file(vibe_id: str) -> Path:
+    return VIBES_DIR / f"{_safe_id(vibe_id)}.json"
+
+
+def _load_all_vibes() -> list[dict[str, Any]]:
+    ensure_data_dirs()
+    items: list[dict[str, Any]] = []
+    for p in sorted(VIBES_DIR.glob("*.json")):
+        try:
+            obj = json.loads(p.read_text(encoding="utf-8"))
+            if isinstance(obj, dict) and obj.get("id"):
+                items.append(obj)
+        except (OSError, json.JSONDecodeError):
+            continue
+    items.sort(key=lambda v: v.get("createdAt", ""))
+    return items
 
 
 def _traj_file(traj_id: str) -> Path:
@@ -257,13 +277,53 @@ def load_report() -> dict[str, Any]:
 def get_full_state() -> dict[str, Any]:
     with _FILE_LOCK:
         active_traj, trajs, meta = _ensure_active_trajectory_unlocked()
+        vibes = _load_all_vibes()
         return {
             "ok": True,
             "activeTrajectoryId": active_traj["id"],
             "activeEnsembleId": meta.get("activeEnsembleId"),
             "trajectories": trajs,
             "ensembles": meta.get("ensembles") or [],
+            "vibes": vibes,
         }
+
+
+def save_vibe_snapshot(payload: dict[str, Any]) -> dict[str, Any]:
+    """Freeze a converged trajectory into an immutable, reproducible Vibe snapshot."""
+    ensure_data_dirs()
+    with _FILE_LOCK:
+        active_traj, trajs, _ = _ensure_active_trajectory_unlocked()
+        src_id = payload.get("trajectoryId") or active_traj["id"]
+        by_id = {t["id"]: t for t in trajs}
+        src = by_id.get(src_id, active_traj)
+
+        vibe_id = f"vibe_{int(time.time())}_{uuid.uuid4().hex[:5]}"
+        name = (payload.get("name") or "").strip() or f"{src.get('name', 'Drone')} Vibe"
+        vibe_obj: dict[str, Any] = {
+            "id": vibe_id,
+            "name": name[:64],
+            "frozen": True,
+            "createdAt": _now_iso(),
+            "sourceTrajectoryId": src["id"],
+            "sourceTrajectoryName": src.get("name"),
+            "avBalance": payload.get("avBalance", 0.5),
+            "gainCeiling": payload.get("gainCeiling", 0.85),
+            "learnedSlewLimitKfs": payload.get("learnedSlewLimitKfs", 2.65),
+            "anchorPatch": src.get("anchorPatch"),
+            "votes": list(src.get("votes") or []),
+            "summary": payload.get("summary") or src.get("summary"),
+        }
+        _vibe_file(vibe_id).write_text(json.dumps(vibe_obj, indent=2), encoding="utf-8")
+        return {"ok": True, "vibe": vibe_obj, "vibes": _load_all_vibes()}
+
+
+def delete_vibe_snapshot(vibe_id: str) -> dict[str, Any]:
+    with _FILE_LOCK:
+        p = _vibe_file(vibe_id)
+        if p.exists():
+            stamp = time.strftime("%Y%m%d_%H%M%S", time.gmtime())
+            shutil.move(str(p), str(ARCHIVE_DIR / f"deleted_{p.stem}_{stamp}.json"))
+        return {"ok": True, "vibes": _load_all_vibes()}
 
 
 def create_trajectory(payload: dict[str, Any]) -> dict[str, Any]:
@@ -580,6 +640,10 @@ class SpirographRLXFHandler(SimpleHTTPRequestHandler):
             self._send_json(save_ensemble_set(payload))
         elif route == "/api/rlxf/ensemble/delete":
             self._send_json(delete_ensemble_set(str(payload.get("ensembleId", ""))))
+        elif route == "/api/rlxf/vibe/save":
+            self._send_json(save_vibe_snapshot(payload))
+        elif route == "/api/rlxf/vibe/delete":
+            self._send_json(delete_vibe_snapshot(str(payload.get("vibeId", ""))))
         elif route == "/api/rlxf/report":
             self._send_json(save_learner_report(payload))
         elif route == "/api/rlxf/reset":

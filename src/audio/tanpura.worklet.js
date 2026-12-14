@@ -94,6 +94,8 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
     this.curPhaseOff1 = 0.0;
     this.curPhaseOff2 = 0.0;
     this.curXySkew = 0.0;
+    this.curPluckMix = 0.0;
+    this.curGalvoCutoff = 1200;
     this.curGain = 0.0;             // Start at 0 so Start Audio smoothly fades in
 
     // Oscillator phases
@@ -137,9 +139,24 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
       if (msg.counterSpin !== undefined) this.targetCounterSpin = msg.counterSpin;
       if (msg.lissajous !== undefined) this.targetLissajous = msg.lissajous;
       if (msg.toroid !== undefined) this.targetToroid = msg.toroid;
-      if (msg.phaseOff0 !== undefined) this.targetPhaseOff0 = msg.phaseOff0;
-      if (msg.phaseOff1 !== undefined) this.targetPhaseOff1 = msg.phaseOff1;
-      if (msg.phaseOff2 !== undefined) this.targetPhaseOff2 = msg.phaseOff2;
+      if (msg.phaseOff0 !== undefined) {
+        let d = (msg.phaseOff0 - this.curPhaseOff0) % 6.283185307179586;
+        if (d > 3.141592653589793) d -= 6.283185307179586;
+        else if (d < -3.141592653589793) d += 6.283185307179586;
+        this.targetPhaseOff0 = this.curPhaseOff0 + d;
+      }
+      if (msg.phaseOff1 !== undefined) {
+        let d = (msg.phaseOff1 - this.curPhaseOff1) % 6.283185307179586;
+        if (d > 3.141592653589793) d -= 6.283185307179586;
+        else if (d < -3.141592653589793) d += 6.283185307179586;
+        this.targetPhaseOff1 = this.curPhaseOff1 + d;
+      }
+      if (msg.phaseOff2 !== undefined) {
+        let d = (msg.phaseOff2 - this.curPhaseOff2) % 6.283185307179586;
+        if (d > 3.141592653589793) d -= 6.283185307179586;
+        else if (d < -3.141592653589793) d += 6.283185307179586;
+        this.targetPhaseOff2 = this.curPhaseOff2 + d;
+      }
       if (msg.xySkew !== undefined) this.targetXySkew = msg.xySkew;
       if (msg.phaseTauSec !== undefined) this.phaseTauSec = Math.max(0.05, msg.phaseTauSec);
       if (msg.gainTauSec !== undefined) this.gainTauSec = Math.max(0.05, msg.gainTauSec);
@@ -207,21 +224,18 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
     const cycleStep = this.cycleHz * dt;
     const jawariStep = 0.17 * twoPi * dt;
     const bridgeStep = 0.11 * twoPi * dt; // Slow rotating contact normal (~9s period)
-    const pluckMode = this.pluckMode;
+    const tgtPluckMix = this.pluckMode ? 1.0 : 0.0;
+    const tgtGalvoCutoff = Math.max(80, Math.min(4000, this.galvoCutoff));
     const invX = this.invertX;
     const invY = this.invertY;
     const swapXY = this.swapXY;
-
-    // Critically-damped 2nd-order Galvo LPF
-    const omega = twoPi * Math.max(80, Math.min(4000, this.galvoCutoff));
-    const kSpring = omega * omega;
-    const cDamp = 2 * omega;
 
     let curF0 = this.curF0, curF1 = this.curF1, curF2 = this.curF2, curF3 = this.curF3;
     let curSubF = this.curSubF, curMeendF = this.curMeendF;
     let curJawari = this.curJawari, curSitarBite = this.curSitarBite;
     let curSubOm = this.curSubOm, curTaraf = this.curTaraf;
     let curMeendMix = this.curMeendMix, curGain = this.curGain;
+    let curPluckMix = this.curPluckMix, curGalvoCutoff = this.curGalvoCutoff;
     let curCounterSpin = this.curCounterSpin, curLissajous = this.curLissajous, curToroid = this.curToroid;
     let curPO0 = this.curPhaseOff0, curPO1 = this.curPhaseOff1, curPO2 = this.curPhaseOff2, curXySkew = this.curXySkew;
     let morphPhase = this.morphPhase;
@@ -268,6 +282,8 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
       curSubOm += phaseAlpha * (tgtSubOm - curSubOm);
       curTaraf += phaseAlpha * (tgtTaraf - curTaraf);
       curMeendMix += phaseAlpha * (tgtMeendMix - curMeendMix);
+      curPluckMix += phaseAlpha * (tgtPluckMix - curPluckMix);
+      curGalvoCutoff += phaseAlpha * (tgtGalvoCutoff - curGalvoCutoff);
       curGain += gainAlpha * (tgtGain - curGain);
 
       // Geometry subtlety parameters (smoothly slewed, with optional slow Auto-Morph)
@@ -305,18 +321,23 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
       bSin = bSin * dBCos + bCos * dBSin;
       bCos = nextBCos;
 
-      // Per-string Tanpura envelope
+      // Per-string Tanpura envelope (smoothly crossfaded via curPluckMix so toggling Pluck never snaps!)
       let e0 = 0.25, e1 = 0.25, e2 = 0.25, e3 = 0.25;
-      if (pluckMode) {
+      if (curPluckMix > 1e-4) {
         let t0 = cPhase;
         let t1 = cPhase - 0.25; if (t1 < 0) t1 += 1;
         let t2 = cPhase - 0.50; if (t2 < 0) t2 += 1;
         let t3 = cPhase - 0.75; if (t3 < 0) t3 += 1;
 
-        e0 = (t0 < 0.06 ? t0 / 0.06 : Math.exp(-(t0 - 0.06) * 2.4)) * 0.30 + 0.08;
-        e1 = (t1 < 0.06 ? t1 / 0.06 : Math.exp(-(t1 - 0.06) * 2.4)) * 0.30 + 0.08;
-        e2 = (t2 < 0.06 ? t2 / 0.06 : Math.exp(-(t2 - 0.06) * 2.4)) * 0.30 + 0.08;
-        e3 = (t3 < 0.06 ? t3 / 0.06 : Math.exp(-(t3 - 0.06) * 2.1)) * 0.36 + 0.10;
+        const ep0 = (t0 < 0.06 ? t0 / 0.06 : Math.exp(-(t0 - 0.06) * 2.4)) * 0.30 + 0.08;
+        const ep1 = (t1 < 0.06 ? t1 / 0.06 : Math.exp(-(t1 - 0.06) * 2.4)) * 0.30 + 0.08;
+        const ep2 = (t2 < 0.06 ? t2 / 0.06 : Math.exp(-(t2 - 0.06) * 2.4)) * 0.30 + 0.08;
+        const ep3 = (t3 < 0.06 ? t3 / 0.06 : Math.exp(-(t3 - 0.06) * 2.1)) * 0.36 + 0.10;
+
+        e0 += curPluckMix * (ep0 - 0.25);
+        e1 += curPluckMix * (ep1 - 0.25);
+        e2 += curPluckMix * (ep2 - 0.25);
+        e3 += curPluckMix * (ep3 - 0.25);
       }
 
       // 4-string quadrature components with 2D per-string asymmetric bridge-grazing & sitar wavefolding
@@ -518,7 +539,10 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
       if (tx > 1) tx = 1; else if (tx < -1) tx = -1;
       if (ty > 1) ty = 1; else if (ty < -1) ty = -1;
 
-      // Critically-damped 2nd-order Galvo LPF
+      // Critically-damped 2nd-order Galvo LPF (using smoothly slewed curGalvoCutoff)
+      const omega = twoPi * curGalvoCutoff;
+      const kSpring = omega * omega;
+      const cDamp = 2 * omega;
       const accX = kSpring * (tx - curX) - cDamp * velX;
       const accY = kSpring * (ty - curY) - cDamp * velY;
       velX += accX * dt;
@@ -535,8 +559,12 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
     this.curJawari = curJawari; this.curSitarBite = curSitarBite;
     this.curSubOm = curSubOm; this.curTaraf = curTaraf;
     this.curMeendMix = curMeendMix; this.curGain = curGain;
+    this.curPluckMix = curPluckMix; this.curGalvoCutoff = curGalvoCutoff;
     this.curCounterSpin = curCounterSpin; this.curLissajous = curLissajous; this.curToroid = curToroid;
-    this.curPhaseOff0 = curPO0; this.curPhaseOff1 = curPO1; this.curPhaseOff2 = curPO2; this.curXySkew = curXySkew;
+    this.curPhaseOff0 = ((curPO0 % twoPi) + twoPi) % twoPi;
+    this.curPhaseOff1 = ((curPO1 % twoPi) + twoPi) % twoPi;
+    this.curPhaseOff2 = ((curPO2 % twoPi) + twoPi) % twoPi;
+    this.curXySkew = curXySkew;
     this.morphPhase = morphPhase % (twoPi * 100);
 
     this.phase0 = p0 % twoPi;

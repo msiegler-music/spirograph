@@ -797,7 +797,10 @@
         setSlider('galvo-lpf', state.galvoCutoff, (v) => `${v}Hz`);
         setSlider('persistence', state.persistence, (v) => `${v}ms`);
 
-        if (Array.isArray(p.eq)) eqCtrl.setValues(p.eq, emergencySnap ? 0.008 : 0.05);
+        const eqTau = emergencySnap
+          ? 0.008
+          : (state.liveMode ? Math.max(0.45, state.phaseTauSec * 0.45) : 0.025);
+        if (Array.isArray(p.eq)) eqCtrl.setValues(p.eq, eqTau);
         updateTonicUiAndSync(emergencySnap);
       } finally {
         isApplyingRlxfState = false;

@@ -98,6 +98,58 @@
   color: #7ee8a5;
 }
 
+/* Build vs Run Mode Toggle */
+.rlxf-mode-seg {
+  display: inline-flex;
+  background: #0b120e;
+  border: 1px solid #2b3e33;
+  border-radius: 5px;
+  overflow: hidden;
+}
+
+.rlxf-mode-seg button {
+  padding: 2px 8px;
+  font-size: 10px;
+  font-family: inherit;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.rlxf-mode-seg button.active {
+  background: var(--accent);
+  color: #000;
+  font-weight: bold;
+}
+
+/* Run Mode Bar (Pick Vibe + Cruise + Emergency Slew) */
+#rlxf-run-bar {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 0 2px 0;
+}
+
+#rlxf-dock.run-mode #rlxf-run-bar {
+  display: flex;
+}
+
+#rlxf-dock.run-mode .rlxf-build-only {
+  display: none !important;
+}
+
+#rlxf-run-bar select {
+  flex: 1;
+  min-width: 140px;
+  padding: 4px 6px;
+  font-size: 11px;
+  background: #101814;
+  color: var(--text-main);
+  border: 1px solid #2d4236;
+  border-radius: 5px;
+}
+
 .rlxf-head-actions {
   display: flex;
   align-items: center;
@@ -353,6 +405,20 @@
 }
 
 .rlxf-foot-btn:hover {
+  border-color: var(--accent);
+}
+
+.rlxf-foot-select {
+  padding: 2px 5px;
+  font-size: 10px;
+  border-radius: 4px;
+  background: #101814;
+  color: var(--text-main);
+  border: 1px solid #2d4236;
+  cursor: pointer;
+}
+
+.rlxf-foot-select:hover {
   border-color: var(--accent);
 }
 

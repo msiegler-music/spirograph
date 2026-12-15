@@ -212,10 +212,10 @@ export function initDroneRlxfUI({
         </button>
       </div>
 
-      <!-- Footer: Auto-Cruise + Pace, Ensembles, Save Banger, 39-Var Weights -->
+      <!-- Footer: Auto-Cruise + Pace, Save Patch, Save Vibe, 39-Var Weights -->
       <div class="rlxf-footer rlxf-build-only">
         <div style="display:flex;gap:4px;align-items:center;">
-          <button type="button" class="rlxf-foot-btn cruise-btn" id="rlxf-cruise-btn" title="Endlessly glide through converged Pareto bangers (or active Ensemble)">
+          <button type="button" class="rlxf-foot-btn cruise-btn" id="rlxf-cruise-btn" title="Endlessly glide through converged Pareto bangers">
             ✦ Auto-Cruise
           </button>
           <select id="rlxf-cruise-pace" class="rlxf-foot-select" title="Auto-Cruise cycle duration (automatically scales glide smoothness)">
@@ -225,13 +225,10 @@ export function initDroneRlxfUI({
             <option value="90">90s</option>
             <option value="180">3m</option>
           </select>
-          <button type="button" class="rlxf-foot-btn" id="rlxf-ens-btn" title="Build & deal from Multi-Session Ensemble Sets">
-            🎛 Ensembles
-          </button>
           <button type="button" class="rlxf-foot-btn" id="rlxf-save-banger-btn" title="Save current single patch into Drone Patches dropdown">
             💾 Patch
           </button>
-          <button type="button" class="rlxf-foot-btn" id="rlxf-save-vibe-btn" title="Freeze this trajectory's learned generative model into a reproducible Vibe">
+          <button type="button" class="rlxf-foot-btn" id="rlxf-save-vibe-btn" title="Freeze this trajectory into a reproducible Vibe for Run mode">
             ✨ Save Vibe
           </button>
         </div>
@@ -408,12 +405,10 @@ export function initDroneRlxfUI({
 
     dock.classList.toggle('converged', c.isConverged && !ensembleModeActive);
     dock.classList.toggle('ensemble-active', ensembleModeActive);
-    ensBtn.classList.toggle('ens-on', ensembleModeActive);
 
     renderTrajectorySelector();
     renderRunSourceSelector();
     if (varsDrawer.classList.contains('open')) renderVarsDrawer();
-    if (ensDrawer.classList.contains('open')) renderEnsembleDrawer();
   }
 
   function renderRunSourceSelector() {
@@ -807,12 +802,7 @@ export function initDroneRlxfUI({
     renderDiffChips(`🗑 Quarantined "${hatedName}" — zero weights kept! Active: "${activeLearner().trajectoryName}"`);
   });
 
-  // --- Ensemble Drawer Controls ---
-  ensBtn.addEventListener('click', () => {
-    varsDrawer.classList.remove('open');
-    const open = ensDrawer.classList.toggle('open');
-    if (open) renderEnsembleDrawer();
-  });
+  // --- Ensemble Drawer (hidden/unused in simplified UI) ---
   document.getElementById('rlxf-close-ens-btn').addEventListener('click', () => {
     ensDrawer.classList.remove('open');
   });
@@ -963,6 +953,12 @@ export function initDroneRlxfUI({
       if (!isAutoCruising) {
         await toggleCruise();
       }
+    } else {
+      // Build mode always edits the active trajectory cleanly (no frozen Vibe/Ensemble lock)
+      activeFrozenVibe = null;
+      ensembleModeActive = false;
+      updateConvergenceUI();
+      renderDiffChips(`Build mode: training "${activeLearner().trajectoryName}"`);
     }
   }
   modeBuildBtn.addEventListener('click', () => setDockMode('build'));

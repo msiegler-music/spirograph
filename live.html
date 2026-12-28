@@ -1,0 +1,489 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Live Audio-Reactive X-Y Laser Visualizer</title>
+  <link rel="stylesheet" href="./src/styles/hud.css" />
+  <style>
+    .meter-group {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      margin: 8px 0;
+      padding: 7px 8px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(56, 255, 122, 0.18);
+      border-radius: 5px;
+    }
+    .meter-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 10px;
+    }
+    .meter-row span.m-lbl {
+      width: 34px;
+      color: var(--text-muted);
+    }
+    .meter-track {
+      flex: 1;
+      height: 7px;
+      background: #0c1410;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .meter-fill {
+      height: 100%;
+      width: 0%;
+      border-radius: 999px;
+      transition: width 0.04s linear;
+    }
+    #m-bass { background: #38ff7a; }
+    #m-mid  { background: #5ce1ff; }
+    #m-high { background: #ffe066; }
+    .beat-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .beat-led {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: bold;
+      background: #141c18;
+      color: var(--text-muted);
+      border: 1px solid #2b3d33;
+      transition: background 0.06s ease, color 0.06s ease;
+    }
+    .beat-led.kick-hit {
+      background: #38ff7a;
+      color: #000;
+      border-color: #b7ffd0;
+    }
+    .beat-led.snare-hit {
+      background: #ffe066;
+      color: #000;
+      border-color: #fff2b2;
+    }
+    .beat-led.drop-hit {
+      background: #ff5c8a;
+      color: #fff;
+      border-color: #ffb3c8;
+    }
+    .bar-dots {
+      display: inline-flex;
+      gap: 3px;
+      align-items: center;
+    }
+    .bar-dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 3px;
+      font-size: 9px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      background: #101814;
+      color: var(--text-muted);
+      border: 1px solid #26382e;
+    }
+    .bar-dot.on {
+      background: #38ff7a;
+      color: #000;
+      font-weight: bold;
+      border-color: #b7ffd0;
+    }
+    .bar-dot.on.b1 {
+      background: #ffe066;
+      border-color: #fff5c2;
+    }
+    .song-bar {
+      display: none;
+      align-items: center;
+      gap: 5px;
+      margin: 5px 0;
+      padding: 4px 6px;
+      border-radius: 4px;
+      background: rgba(56, 255, 122, 0.07);
+      border: 1px solid rgba(56, 255, 122, 0.24);
+      font-size: 10px;
+    }
+    .song-bar.visible {
+      display: flex;
+    }
+    .song-name {
+      flex: 1;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: #d6fbe2;
+    }
+    .bpm-pill {
+      font-size: 10.5px;
+      color: var(--accent-soft);
+      font-variant-numeric: tabular-nums;
+    }
+    .route-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+    .route-row label {
+      width: 82px;
+      flex-shrink: 0;
+      color: var(--text-muted);
+      font-size: 11px;
+    }
+    .route-row select {
+      flex: 1;
+      font-size: 11px;
+    }
+    .viz-status {
+      font-size: 10.5px;
+      color: var(--accent-soft);
+      margin-top: 4px;
+    }
+    .choreo-badge {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 4px;
+      font-size: 10px;
+      font-weight: bold;
+      letter-spacing: 0.04em;
+      background: #10201a;
+      color: #5ce1ff;
+      border: 1px solid #264a52;
+    }
+    .choreo-badge.buildup {
+      background: #2b220c;
+      color: #ffe066;
+      border-color: #7d6218;
+    }
+    .choreo-badge.drop {
+      background: #3a0d1d;
+      color: #ff5c8a;
+      border-color: #b02a52;
+    }
+  </style>
+</head>
+<body>
+  <nav id="mode-nav">
+    <a href="./calibration.html">Calibration</a>
+    <a href="./index.html">Hypotrochoid</a>
+    <a href="./quad-1.html">Quadrature Matrix</a>
+    <a href="./drawing.html">Galvo Vector Lab</a>
+    <a href="./drone.html">Tanpura Drone</a>
+    <a href="./live.html" class="active">Live</a>
+  </nav>
+  <canvas id="live-canvas"></canvas>
+
+  <!-- Left HUD: Audio Input (Mic / Tab) & Winamp/MilkDrop Viz Modes -->
+  <aside id="hud-left" class="hud">
+    <section class="panel">
+      <h3>Live Audio Input</h3>
+      <div class="btn-grid" style="grid-template-columns: 1fr 1fr 1fr; margin-bottom: 6px;">
+        <button type="button" id="mic-btn">Start Mic</button>
+        <button type="button" id="tab-btn" title="Capture clean digital audio directly from another Chrome tab">Tab Audio</button>
+        <button type="button" id="song-btn" title="Load a local MP3/WAV/M4A song file to play & analyze cleanly">Load Song</button>
+      </div>
+      <input type="file" id="song-file-input" accept="audio/*" style="display:none;" />
+      <div id="song-bar" class="song-bar">
+        <button type="button" id="song-play-btn" class="mini-btn">Pause</button>
+        <span id="song-name" class="song-name">No song</span>
+      </div>
+      <div class="row">
+        <label for="mic-select">Mic Device</label>
+        <select id="mic-select">
+          <option value="">Default Microphone</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="noise-gate">Noise Gate</label>
+        <input type="range" id="noise-gate" min="0" max="0.45" step="0.01" value="0.08" />
+        <span id="noise-gate-val" class="val">0.08</span>
+      </div>
+      <div class="row">
+        <label for="beat-thresh">Beat Thresh</label>
+        <input type="range" id="beat-thresh" min="1.1" max="3.0" step="0.05" value="1.65" />
+        <span id="beat-thresh-val" class="val">1.65</span>
+      </div>
+      <div class="btn-grid" style="grid-template-columns: 1.2fr 1fr 0.8fr; margin: 5px 0;">
+        <button type="button" id="tap-tempo-btn" title="Tap along with the beat (or press [T]) to lock BPM & phase">Tap Beat [T]</button>
+        <button type="button" id="tap-unlock-btn" title="Release Tap lock back to Auto BPM">Auto BPM</button>
+        <button type="button" id="cal-room-btn" title="Sample 0.8s of quiet room/HVAC tone and subtract it">Room</button>
+      </div>
+      <div class="btn-row" style="margin: 0 0 5px 0;">
+        <button type="button" id="auto-tune-btn" title="Listen to 2.5s of music and auto-set Noise Gate & Beat Thresh">Auto Gate &amp; Beat</button>
+      </div>
+
+      <div class="meter-group">
+        <div class="beat-row">
+          <div class="bar-dots" title="Phase-Locked Loop Beat Clock (1-2-3-4)">
+            <span class="bar-dot b1" id="bar-dot-1">1</span>
+            <span class="bar-dot" id="bar-dot-2">2</span>
+            <span class="bar-dot" id="bar-dot-3">3</span>
+            <span class="bar-dot" id="bar-dot-4">4</span>
+          </div>
+          <span id="bpm-readout" class="bpm-pill">-- BPM · 0%</span>
+        </div>
+        <div class="beat-row">
+          <div>
+            <span id="kick-led" class="beat-led">KICK</span>
+            <span id="snare-led" class="beat-led">SNARE</span>
+            <span id="drop-led" class="beat-led">DROP</span>
+          </div>
+          <span id="note-readout" class="bpm-pill">Note: --</span>
+        </div>
+        <div class="meter-row">
+          <span class="m-lbl">PERC</span>
+          <div class="meter-track"><div id="m-bass" class="meter-fill"></div></div>
+        </div>
+        <div class="meter-row">
+          <span class="m-lbl">HARM</span>
+          <div class="meter-track"><div id="m-mid" class="meter-fill"></div></div>
+        </div>
+        <div class="meter-row">
+          <span class="m-lbl">CHRD</span>
+          <div class="meter-track"><div id="m-high" class="meter-fill"></div></div>
+        </div>
+      </div>
+
+      <div id="input-status" class="viz-status">Input idle — click Start Mic or Capture Tab</div>
+    </section>
+
+    <section class="panel">
+      <h3>Beat &amp; Signal Routing</h3>
+      <div class="route-row">
+        <label for="route-punch">Size / Punch</label>
+        <select id="route-punch">
+          <option value="beat" selected>Beat Clock (PLL)</option>
+          <option value="bar">Bar Beat 1</option>
+          <option value="groove">Beat Groove Wave</option>
+          <option value="kick">Kick SuperFlux</option>
+          <option value="snare">Snare SuperFlux</option>
+          <option value="perc">Percussive (HPSS)</option>
+          <option value="harm">Harmonic (HPSS)</option>
+          <option value="drop">Drop Surge</option>
+          <option value="chord">Chord Change</option>
+          <option value="off">Off</option>
+        </select>
+      </div>
+      <div class="route-row">
+        <label for="route-morph">Morph / Petals</label>
+        <select id="route-morph">
+          <option value="beat">Beat Clock (PLL)</option>
+          <option value="bar">Bar Beat 1</option>
+          <option value="groove">Beat Groove Wave</option>
+          <option value="kick">Kick SuperFlux</option>
+          <option value="snare" selected>Snare SuperFlux</option>
+          <option value="perc">Percussive (HPSS)</option>
+          <option value="harm">Harmonic (HPSS)</option>
+          <option value="drop">Drop Surge</option>
+          <option value="chord">Chord Change</option>
+          <option value="off">Off</option>
+        </select>
+      </div>
+      <div class="route-row">
+        <label for="route-spin">Spin Burst</label>
+        <select id="route-spin">
+          <option value="beat">Beat Clock (PLL)</option>
+          <option value="bar">Bar Beat 1</option>
+          <option value="groove">Beat Groove Wave</option>
+          <option value="kick">Kick SuperFlux</option>
+          <option value="snare">Snare SuperFlux</option>
+          <option value="perc">Percussive (HPSS)</option>
+          <option value="harm">Harmonic (HPSS)</option>
+          <option value="drop">Drop Surge</option>
+          <option value="chord">Chord Change</option>
+          <option value="off" selected>Off (No Idle Spin)</option>
+        </select>
+      </div>
+      <div class="route-row">
+        <label for="route-twist">Twist / Phase</label>
+        <select id="route-twist">
+          <option value="beat">Beat Clock (PLL)</option>
+          <option value="bar">Bar Beat 1</option>
+          <option value="groove">Beat Groove Wave</option>
+          <option value="kick">Kick SuperFlux</option>
+          <option value="snare">Snare SuperFlux</option>
+          <option value="perc">Percussive (HPSS)</option>
+          <option value="harm" selected>Harmonic (HPSS)</option>
+          <option value="drop">Drop Surge</option>
+          <option value="chord">Chord Change</option>
+          <option value="off">Off</option>
+        </select>
+      </div>
+      <div class="row" style="margin-top: 4px;">
+        <label class="toggle-label">
+          <input type="checkbox" id="beat-flip-spin" checked />
+          <span>Flip Spin Direction Every 4 Kicks</span>
+        </label>
+      </div>
+      <div class="row">
+        <label class="toggle-label">
+          <input type="checkbox" id="beat-step-petals" />
+          <span>Step Petals on Every 4 Kicks</span>
+        </label>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h3>MilkDrop 4D &amp; Laser Scenes</h3>
+        <span id="choreo-badge" class="choreo-badge">CHILL</span>
+      </div>
+      <div class="route-row" style="margin-bottom: 6px;">
+        <label for="preset-select">Preset</label>
+        <select id="preset-select"></select>
+        <button type="button" id="next-preset-btn" class="mini-btn">Next</button>
+      </div>
+      <div class="row" style="margin-bottom: 6px;">
+        <label class="toggle-label">
+          <input type="checkbox" id="choreo-enable" checked />
+          <span>Song Choreographer (Chill / Buildup / Drop)</span>
+        </label>
+      </div>
+      <div class="btn-grid" style="margin-bottom: 8px;">
+        <button type="button" class="viz-mode-btn active" data-mode="0">1. Pulse Ring</button>
+        <button type="button" class="viz-mode-btn" data-mode="1">2. MilkDrop Star</button>
+        <button type="button" class="viz-mode-btn" data-mode="2">3. Lissajous</button>
+        <button type="button" class="viz-mode-btn" data-mode="3">4. Tunnel Poly</button>
+        <button type="button" class="viz-mode-btn" data-mode="4">5. 3D Torus Knot</button>
+        <button type="button" class="viz-mode-btn" data-mode="5">6. 3D Hypercube</button>
+        <button type="button" class="viz-mode-btn" data-mode="6">7. 3D Wormhole</button>
+        <button type="button" class="viz-mode-btn" data-mode="7">8. 3D DNA Helix</button>
+        <button type="button" class="viz-mode-btn" data-mode="8">9. 4D Tesseract</button>
+        <button type="button" class="viz-mode-btn" data-mode="9">10. 3D Octahedron</button>
+        <button type="button" class="viz-mode-btn" data-mode="10">11. Beam-Split Orbit</button>
+        <button type="button" class="viz-mode-btn" data-mode="11">12. Polar FFT Halo</button>
+        <button type="button" class="viz-mode-btn" data-mode="12">13. Beat Orbits</button>
+        <button type="button" class="viz-mode-btn" data-mode="13">14. Kepler Ellipses</button>
+      </div>
+      <div class="route-row">
+        <label for="auto-scene">Auto-Morph</label>
+        <select id="auto-scene">
+          <option value="off">Off (Manual)</option>
+          <option value="4bars" selected>Morph Preset Every 4 Bars</option>
+          <option value="8bars">Morph Preset Every 8 Bars</option>
+          <option value="drop">Morph Preset On Drops</option>
+        </select>
+      </div>
+      <div class="route-row">
+        <label for="laser-palette">Preview Shader</label>
+        <select id="laser-palette">
+          <option value="emerald" selected>CRT Emerald Phosphor</option>
+          <option value="cyber">Cyber Cyan / Magenta</option>
+          <option value="rgb">RGB Laser Prism</option>
+          <option value="amber">Solar Amber CRT</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="petals">Petals / Sides</label>
+        <input type="range" id="petals" min="3" max="12" step="1" value="5" />
+        <span id="petals-val" class="val">5</span>
+      </div>
+      <div class="row">
+        <label for="reactivity">Reactivity</label>
+        <input type="range" id="reactivity" min="0" max="1.5" step="0.05" value="0.95" />
+        <span id="reactivity-val" class="val">0.95</span>
+      </div>
+      <div class="row">
+        <label for="tilt-3d">3D Tilt FX</label>
+        <input type="range" id="tilt-3d" min="0" max="1" step="0.02" value="0.35" />
+        <span id="tilt-3d-val" class="val">0.35</span>
+      </div>
+      <div class="row">
+        <label for="snare-fold">Snare Fold</label>
+        <input type="range" id="snare-fold" min="0" max="1" step="0.02" value="0.35" />
+        <span id="snare-fold-val" class="val">0.35</span>
+      </div>
+      <div class="row">
+        <label for="fm-inject">FM Texture</label>
+        <input type="range" id="fm-inject" min="0" max="1" step="0.02" value="0.18" />
+        <span id="fm-inject-val" class="val">0.18</span>
+      </div>
+      <div class="row">
+        <label for="spin-base">Base Spin</label>
+        <input type="range" id="spin-base" min="-2.5" max="2.5" step="0.05" value="0.00" />
+        <span id="spin-base-val" class="val">0.00</span>
+      </div>
+      <div class="row">
+        <label for="scan-hz">Scan Rate</label>
+        <input type="range" id="scan-hz" min="20" max="90" step="1" value="45" />
+        <span id="scan-hz-val" class="val">45Hz</span>
+      </div>
+      <div class="row">
+        <label class="toggle-label">
+          <input type="checkbox" id="phosphor-bloom" checked />
+          <span>Velocity Phosphor Bloom</span>
+        </label>
+      </div>
+    </section>
+  </aside>
+
+  <!-- Right HUD: Unified DC-Coupled Output & 6-Band EQ -->
+  <aside id="hud-right" class="hud">
+    <section class="panel">
+      <div class="panel-head">
+        <h3>DC-Coupled Output</h3>
+        <button type="button" class="mini-btn panel-reset-btn">Reset</button>
+      </div>
+      <button type="button" id="audio-btn">Start Laser Output</button>
+      <div class="row">
+        <label for="gain">Output Gain</label>
+        <input type="range" id="gain" min="0" max="1.5" step="0.01" value="0.80" />
+        <span id="gain-val" class="val">0.80</span>
+      </div>
+      <div class="row">
+        <label for="gain-tau">Gain Glide</label>
+        <input type="range" id="gain-tau" min="0.1" max="12" step="0.1" value="1.2" />
+        <span id="gain-tau-val" class="val">1.2s</span>
+      </div>
+      <div class="btn-row">
+        <button type="button" id="fade-in-btn">Fade In</button>
+        <button type="button" id="fade-out-btn">Fade Out</button>
+      </div>
+      <div class="row">
+        <label for="persistence">Trail (ms)</label>
+        <input type="range" id="persistence" min="0" max="1000" step="10" value="220" />
+        <span id="persistence-val" class="val">220ms</span>
+      </div>
+      <a href="./calibration.html" id="rig-cal-badge" class="rig-cal-link">Rig: Standard — Calibrate ↗</a>
+      <div class="divider"></div>
+      <div class="row">
+        <label for="galvo-lpf">Galvo LPF</label>
+        <input type="range" id="galvo-lpf" min="150" max="3200" step="25" value="1100" />
+        <span id="galvo-lpf-val" class="val">1100Hz</span>
+      </div>
+      <div class="row">
+        <label for="slew-limit">Slew Limit</label>
+        <input type="range" id="slew-limit" min="0.002" max="0.035" step="0.0005" value="0.018" />
+        <span id="slew-limit-val" class="val">0.0180</span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h3>6-Band EQ (dB)</h3>
+        <button type="button" id="eq-reset-btn" class="mini-btn">Flat</button>
+      </div>
+      <div class="eq-grid">
+        <div class="eq-band"><span class="eq-val" id="eq-val-0">0</span><input type="range" class="eq-slider" data-eq-index="0" min="-40" max="0" step="1" value="0" /><span class="eq-freq">500</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-1">0</span><input type="range" class="eq-slider" data-eq-index="1" min="-40" max="0" step="1" value="0" /><span class="eq-freq">1k</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-2">0</span><input type="range" class="eq-slider" data-eq-index="2" min="-40" max="0" step="1" value="0" /><span class="eq-freq">2k</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-3">0</span><input type="range" class="eq-slider" data-eq-index="3" min="-40" max="0" step="1" value="0" /><span class="eq-freq">4k</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-4">0</span><input type="range" class="eq-slider" data-eq-index="4" min="-40" max="0" step="1" value="0" /><span class="eq-freq">8k</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-5">0</span><input type="range" class="eq-slider" data-eq-index="5" min="-40" max="0" step="1" value="0" /><span class="eq-freq">16k</span></div>
+      </div>
+    </section>
+  </aside>
+
+  <script type="module" src="./src/liveMain.js"></script>
+</body>
+</html>

@@ -11,10 +11,12 @@
 </head>
 <body>
   <nav id="mode-nav">
+    <a href="./calibration.html">Calibration</a>
     <a href="./index.html">Hypotrochoid</a>
     <a href="./quad-1.html">Quadrature Matrix</a>
     <a href="./drawing.html" class="active">Galvo Vector Lab</a>
     <a href="./drone.html">Tanpura Drone</a>
+    <a href="./live.html">Live</a>
   </nav>
   <canvas id="galvo-canvas"></canvas>
 
@@ -143,11 +145,7 @@
         <input type="range" id="persistence" min="0" max="1000" step="10" value="140" />
         <span id="persistence-val" class="val">140ms</span>
       </div>
-      <div class="check-row">
-        <label><input type="checkbox" id="invert-x" /> Inv X</label>
-        <label><input type="checkbox" id="invert-y" /> Inv Y</label>
-        <label><input type="checkbox" id="swap-xy" /> Swap X/Y</label>
-      </div>
+      <a href="./calibration.html" id="rig-cal-badge" class="rig-cal-link">Rig: Standard — Calibrate ↗</a>
       <div class="divider"></div>
       <div class="row">
         <label for="scan-hz">Scan Rate</label>
@@ -185,9 +183,6 @@
         <label for="corner-dwell">Corner Dwell</label>
         <input type="range" id="corner-dwell" min="0" max="12" step="1" value="0" />
         <span id="corner-dwell-val" class="val">0</span>
-      </div>
-      <div class="row" style="margin-top: 6px;">
-        <button type="button" class="mode-btn" data-mode="calibrate" style="width: 100%;">Calibration Pattern</button>
       </div>
     </section>
 

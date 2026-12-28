@@ -9,10 +9,12 @@
 </head>
 <body>
   <nav id="mode-nav">
+    <a href="./calibration.html">Calibration</a>
     <a href="./index.html" class="active">Hypotrochoid</a>
     <a href="./quad-1.html">Quadrature Matrix</a>
     <a href="./drawing.html">Galvo Vector Lab</a>
     <a href="./drone.html">Tanpura Drone</a>
+    <a href="./live.html">Live</a>
   </nav>
   <canvas id="oscilloscope-canvas"></canvas>
 
@@ -199,11 +201,7 @@
         <input type="range" id="persistence" min="0" max="1000" step="1" value="250" />
         <span id="persistence-val" class="val-label">250ms</span>
       </div>
-      <div class="check-row">
-        <label><input type="checkbox" id="invert-x" /> Inv X</label>
-        <label><input type="checkbox" id="invert-y" /> Inv Y</label>
-        <label><input type="checkbox" id="swap-xy" /> Swap X/Y</label>
-      </div>
+      <a href="./calibration.html" id="rig-cal-badge" class="rig-cal-link">Rig: Standard — Calibrate ↗</a>
       <div class="divider"></div>
       <div class="btn-row">
         <button type="button" id="spectrum-toggle">Show Spectrum</button>

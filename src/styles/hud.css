@@ -34,13 +34,35 @@ body {
 canvas#oscilloscope-canvas,
 canvas#main-canvas,
 canvas#galvo-canvas,
-canvas#scope-canvas {
+canvas#scope-canvas,
+canvas#calibration-canvas,
+canvas#live-canvas {
   position: fixed;
   inset: 0;
   width: 100vw;
   height: 100vh;
   display: block;
   z-index: 0;
+}
+
+.rig-cal-link {
+  display: block;
+  margin-top: 5px;
+  padding: 3px 6px;
+  border-radius: 4px;
+  background: rgba(56, 255, 122, 0.06);
+  border: 1px dashed rgba(56, 255, 122, 0.24);
+  color: var(--accent-soft);
+  text-decoration: none;
+  font-size: 10.5px;
+  text-align: center;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.rig-cal-link:hover {
+  border-color: var(--accent);
+  background: rgba(56, 255, 122, 0.14);
+  color: #fff;
 }
 
 /* Unified Top Navigation Bar */

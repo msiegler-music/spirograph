@@ -40,10 +40,12 @@
 </head>
 <body>
   <nav id="mode-nav">
+    <a href="./calibration.html">Calibration</a>
     <a href="./index.html">Hypotrochoid</a>
     <a href="./quad-1.html" class="active">Quadrature Matrix</a>
     <a href="./drawing.html">Galvo Vector Lab</a>
     <a href="./drone.html">Tanpura Drone</a>
+    <a href="./live.html">Live</a>
   </nav>
   <canvas id="main-canvas"></canvas>
 
@@ -138,11 +140,7 @@
         <input type="range" id="p" min="0" max="1000" value="200">
         <span id="p-val" class="val">200ms</span>
       </div>
-      <div class="check-row">
-        <label><input type="checkbox" id="invert-x"> Inv X</label>
-        <label><input type="checkbox" id="invert-y"> Inv Y</label>
-        <label><input type="checkbox" id="swap-xy"> Swap X/Y</label>
-      </div>
+      <a href="./calibration.html" id="rig-cal-badge" class="rig-cal-link">Rig: Standard — Calibrate ↗</a>
     </section>
 
     <section class="panel">

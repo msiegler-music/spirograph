@@ -86,3 +86,4 @@ Saved as an immutable Frozen Vibe in [vibe_1797209193_aa51f.json](file:///Users/
 To port this RLXF loop to another synth page (`index.html`, `quad-1.html`, `drawing.html`):
 1. Replace `DRONE_VAR_SPECS` and `estimateAnalyticalPhysics()` with that page's parameter specs and analytical slew prior.
 2. Reuse `GalvoTelemetryMonitor`, `BayesianLinearHead`, `DroneTrajectoryEnsemble`, and `server.py` (`/api/rlxf/*`) as-is.
+  

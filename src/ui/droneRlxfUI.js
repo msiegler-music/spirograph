@@ -61,9 +61,8 @@ export function initDroneRlxfUI({
     <!-- Drawer 1: 39-Variable Pin & Dual Image/Sound Driver Matrix -->
     <div id="rlxf-vars-drawer" class="rlxf-drawer">
       <div class="rlxf-drawer-head">
-        <span><b>39-Var Active Path: 👁️Img / 🎵Snd Drivers</b> (Gain &le; <span id="rlxf-ceil-lbl">${fleet.gainCeiling.toFixed(2)}</span>)</span>
+        <span><b>Active Path: 👁️Img / 🎵Snd Drivers</b> (Gain &le; <span id="rlxf-ceil-lbl">${fleet.gainCeiling.toFixed(2)}</span>)</span>
         <div style="display:flex;gap:5px;">
-          <button type="button" class="rlxf-foot-btn" id="rlxf-unpin-rig-btn" title="Toggle InvX / InvY / SwapXY pins">Toggle Rig Pins</button>
           <button type="button" class="rlxf-foot-btn" id="rlxf-close-vars-btn">Close</button>
         </div>
       </div>
@@ -1076,14 +1075,6 @@ export function initDroneRlxfUI({
   });
   document.getElementById('rlxf-close-vars-btn').addEventListener('click', () => {
     varsDrawer.classList.remove('open');
-  });
-  document.getElementById('rlxf-unpin-rig-btn').addEventListener('click', () => {
-    const nextPin = !activeLearner().pinned.invertX;
-    fleet.setPinnedAll('invertX', nextPin);
-    fleet.setPinnedAll('invertY', nextPin);
-    fleet.setPinnedAll('swapXY', nextPin);
-    renderVarsDrawer();
-    updateConvergenceUI();
   });
 
   // --- Dark-Room Keyboard Shortcuts ---

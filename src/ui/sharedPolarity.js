@@ -26,6 +26,19 @@ export function loadRigPolarity() {
 }
 
 /**
+ * Format a compact human-readable label for the active global rig orientation.
+ * @param {{ invertX?: boolean, invertY?: boolean, swapXY?: boolean }} pol
+ * @returns {string}
+ */
+export function formatRigSummary(pol) {
+  const tags = [];
+  if (pol.invertX) tags.push('Inv X');
+  if (pol.invertY) tags.push('Inv Y');
+  if (pol.swapXY) tags.push('Swap X/Y');
+  return tags.length > 0 ? `Rig: ${tags.join(' · ')}` : 'Rig: Standard';
+}
+
+/**
  * @param {{ invertX: boolean, invertY: boolean, swapXY: boolean }} polarity
  */
 export function saveRigPolarity(polarity) {

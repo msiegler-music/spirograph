@@ -21,10 +21,12 @@
 </head>
 <body>
   <nav id="mode-nav">
+    <a href="./calibration.html">Calibration</a>
     <a href="./index.html">Hypotrochoid</a>
     <a href="./quad-1.html">Quadrature Matrix</a>
     <a href="./drawing.html">Galvo Vector Lab</a>
     <a href="./drone.html" class="active">Tanpura Drone</a>
+    <a href="./live.html">Live</a>
   </nav>
   <canvas id="scope-canvas"></canvas>
 
@@ -190,11 +192,7 @@
         <input type="range" id="persistence" min="0" max="1000" step="10" value="180" />
         <span id="persistence-val" class="val">180ms</span>
       </div>
-      <div class="check-row">
-        <label><input type="checkbox" id="invert-x" /> Inv X</label>
-        <label><input type="checkbox" id="invert-y" /> Inv Y</label>
-        <label><input type="checkbox" id="swap-xy" /> Swap X/Y</label>
-      </div>
+      <a href="./calibration.html" id="rig-cal-badge" class="rig-cal-link">Rig: Standard — Calibrate ↗</a>
       <div class="divider"></div>
       <div class="row">
         <label for="galvo-lpf">Galvo LPF</label>
@@ -767,10 +765,13 @@
         document.getElementById('live-mode').checked = state.liveMode;
         document.getElementById('auto-meend').checked = state.autoMeend;
         document.getElementById('auto-morph').checked = state.autoMorph;
-        document.getElementById('invert-x').checked = state.invertX;
-        document.getElementById('invert-y').checked = state.invertY;
-        document.getElementById('swap-xy').checked = state.swapXY;
-        if (!preserveOutputRig) saveRigPolarity(state);
+        const invXEl = document.getElementById('invert-x');
+        const invYEl = document.getElementById('invert-y');
+        const swapEl = document.getElementById('swap-xy');
+        if (invXEl) invXEl.checked = state.invertX;
+        if (invYEl) invYEl.checked = state.invertY;
+        if (swapEl) swapEl.checked = state.swapXY;
+        if (!preserveOutputRig && invXEl && invYEl && swapEl) saveRigPolarity(state);
 
         noteBtns.forEach((b) => {
           b.classList.toggle('active', Math.abs(Number(b.dataset.ratio) - state.meendRatio) < 0.002);

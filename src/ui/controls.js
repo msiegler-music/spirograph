@@ -5,7 +5,7 @@
 import { NOTE_NAMES } from '../dsp/hypotrochoidMath.js';
 import { clonePreset, loadPresets, savePresets } from '../state/synthState.js';
 import { downloadWavPreview } from '../audio/wavExporter.js';
-import { saveRigPolarity } from './sharedPolarity.js';
+import { formatRigSummary, loadRigPolarity, saveRigPolarity } from './sharedPolarity.js';
 import { attachRightPanelResets } from './suiteCommon.js';
 
 /**
@@ -88,9 +88,10 @@ export function initControls(state, audioEngine) {
     fade_out_btn: document.getElementById('fade-out-btn'),
     persistence: /** @type {HTMLInputElement} */ (document.getElementById('persistence')),
     persistence_val: document.getElementById('persistence-val'),
-    invert_x: /** @type {HTMLInputElement} */ (document.getElementById('invert-x')),
-    invert_y: /** @type {HTMLInputElement} */ (document.getElementById('invert-y')),
-    swap_xy: /** @type {HTMLInputElement} */ (document.getElementById('swap-xy')),
+    invert_x: /** @type {HTMLInputElement | null} */ (document.getElementById('invert-x')),
+    invert_y: /** @type {HTMLInputElement | null} */ (document.getElementById('invert-y')),
+    swap_xy: /** @type {HTMLInputElement | null} */ (document.getElementById('swap-xy')),
+    rig_cal_badge: document.getElementById('rig-cal-badge'),
     eq_reset_btn: document.getElementById('eq-reset-btn'),
 
     record_mode: /** @type {HTMLInputElement} */ (document.getElementById('record-mode')),
@@ -183,9 +184,10 @@ export function initControls(state, audioEngine) {
     el.gain_tau_val.textContent = `${state.gainTauSec.toFixed(1)}s`;
     el.persistence.value = String(state.persistence);
     el.persistence_val.textContent = `${state.persistence}ms`;
-    el.invert_x.checked = state.invertX;
-    el.invert_y.checked = state.invertY;
-    el.swap_xy.checked = state.swapXY;
+    if (el.invert_x) el.invert_x.checked = state.invertX;
+    if (el.invert_y) el.invert_y.checked = state.invertY;
+    if (el.swap_xy) el.swap_xy.checked = state.swapXY;
+    if (el.rig_cal_badge) el.rig_cal_badge.textContent = `${formatRigSummary(state)} — Calibrate ↗`;
 
     eqSliders.forEach((slider) => {
       const idx = Number(slider.dataset.eqIndex);
@@ -350,17 +352,28 @@ export function initControls(state, audioEngine) {
     syncUiFromState();
   attachRightPanelResets(document.getElementById('right-panel'));
   });
-  const onPolarityChange = () => {
-    state.invertX = el.invert_x.checked;
-    state.invertY = el.invert_y.checked;
-    state.swapXY = el.swap_xy.checked;
-    saveRigPolarity(state);
-    syncUiFromState();
-  attachRightPanelResets(document.getElementById('right-panel'));
-  };
-  el.invert_x.addEventListener('change', onPolarityChange);
-  el.invert_y.addEventListener('change', onPolarityChange);
-  el.swap_xy.addEventListener('change', onPolarityChange);
+  if (el.invert_x && el.invert_y && el.swap_xy) {
+    const onPolarityChange = () => {
+      state.invertX = el.invert_x.checked;
+      state.invertY = el.invert_y.checked;
+      state.swapXY = el.swap_xy.checked;
+      saveRigPolarity(state);
+      syncUiFromState();
+      attachRightPanelResets(document.getElementById('right-panel'));
+    };
+    el.invert_x.addEventListener('change', onPolarityChange);
+    el.invert_y.addEventListener('change', onPolarityChange);
+    el.swap_xy.addEventListener('change', onPolarityChange);
+  }
+  window.addEventListener('storage', (e) => {
+    if (!e.key || e.key === 'xy_rig_polarity_v1') {
+      const pol = loadRigPolarity();
+      state.invertX = pol.invertX;
+      state.invertY = pol.invertY;
+      state.swapXY = pol.swapXY;
+      syncUiFromState();
+    }
+  });
   el.eq_reset_btn.addEventListener('click', () => {
     state.eq = [0, 0, 0, 0, 0, 0];
     syncUiFromState();

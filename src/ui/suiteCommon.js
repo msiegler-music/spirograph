@@ -5,7 +5,7 @@
  * - Named localStorage Patch Manager (Save / Load / Delete)
  */
 
-import { loadRigPolarity, saveRigPolarity } from './sharedPolarity.js';
+import { formatRigSummary, loadRigPolarity, saveRigPolarity } from './sharedPolarity.js';
 
 export const EQ_FREQS = [500, 1000, 2000, 4000, 8000, 16000];
 
@@ -82,33 +82,53 @@ export function bindEqControls({ getNodes, getCtx }) {
 }
 
 /**
- * Load shared rig polarity into `target` and bind `#invert-x`, `#invert-y`, `#swap-xy`.
+ * Load shared rig polarity into `target` and bind `#invert-x`, `#invert-y`, `#swap-xy`
+ * when present (on `calibration.html`), or display `#rig-cal-badge` status on synth tabs.
  * @param {Record<string, any>} target
  * @param {() => void} onChange
  */
 export function bindPolarityControls(target, onChange) {
-  const pol = loadRigPolarity();
-  target.invertX = pol.invertX;
-  target.invertY = pol.invertY;
-  target.swapXY = pol.swapXY;
-
-  const invX = /** @type {HTMLInputElement} */ (document.getElementById('invert-x'));
-  const invY = /** @type {HTMLInputElement} */ (document.getElementById('invert-y'));
-  const swap = /** @type {HTMLInputElement} */ (document.getElementById('swap-xy'));
-  invX.checked = target.invertX;
-  invY.checked = target.invertY;
-  swap.checked = target.swapXY;
-
-  const sync = () => {
-    target.invertX = invX.checked;
-    target.invertY = invY.checked;
-    target.swapXY = swap.checked;
-    saveRigPolarity(target);
-    onChange();
+  const badge = document.getElementById('rig-cal-badge');
+  const applyFromStorage = () => {
+    const pol = loadRigPolarity();
+    target.invertX = pol.invertX;
+    target.invertY = pol.invertY;
+    target.swapXY = pol.swapXY;
+    if (badge) badge.textContent = `${formatRigSummary(pol)} — Calibrate ↗`;
   };
-  invX.addEventListener('change', sync);
-  invY.addEventListener('change', sync);
-  swap.addEventListener('change', sync);
+  applyFromStorage();
+
+  const invX = /** @type {HTMLInputElement | null} */ (document.getElementById('invert-x'));
+  const invY = /** @type {HTMLInputElement | null} */ (document.getElementById('invert-y'));
+  const swap = /** @type {HTMLInputElement | null} */ (document.getElementById('swap-xy'));
+
+  if (invX && invY && swap) {
+    invX.checked = target.invertX;
+    invY.checked = target.invertY;
+    swap.checked = target.swapXY;
+
+    const sync = () => {
+      target.invertX = invX.checked;
+      target.invertY = invY.checked;
+      target.swapXY = swap.checked;
+      saveRigPolarity(target);
+      if (badge) badge.textContent = `${formatRigSummary(target)} — Calibrate ↗`;
+      onChange();
+    };
+    invX.addEventListener('change', sync);
+    invY.addEventListener('change', sync);
+    swap.addEventListener('change', sync);
+  }
+
+  window.addEventListener('storage', (e) => {
+    if (!e.key || e.key === 'xy_rig_polarity_v1') {
+      applyFromStorage();
+      if (invX) invX.checked = target.invertX;
+      if (invY) invY.checked = target.invertY;
+      if (swap) swap.checked = target.swapXY;
+      onChange();
+    }
+  });
 }
 
 /**

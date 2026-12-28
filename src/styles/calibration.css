@@ -1,0 +1,269 @@
+/* Calibration & X-Y Galvo Explainer Lab Styles */
+
+#hud-left.cal-hud {
+  width: 310px;
+}
+
+.cal-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.cal-tab-btn {
+  padding: 6px 6px;
+  font-size: 11px;
+  border-radius: 5px;
+  text-align: left;
+  background: #111915;
+  color: var(--text-muted);
+  border: 1px solid #283a30;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease;
+}
+
+.cal-tab-btn:hover {
+  color: var(--text-main);
+  border-color: var(--accent);
+}
+
+.cal-tab-btn.active {
+  background: rgba(56, 255, 122, 0.18);
+  color: #d8ffe5;
+  border-color: var(--accent);
+  font-weight: bold;
+}
+
+.cal-pane {
+  display: none;
+}
+
+.cal-pane.active {
+  display: block;
+}
+
+.explainer-card {
+  padding: 7px 8px;
+  margin-bottom: 8px;
+  border-radius: 5px;
+  background: rgba(56, 255, 122, 0.06);
+  border-left: 2.5px solid var(--accent);
+  color: #cfe8d7;
+  font-size: 11px;
+  line-height: 1.42;
+}
+
+.explainer-card b {
+  color: #fff;
+}
+
+/* Etch-a-Sketch Dual Rotary Dials */
+.etch-frame {
+  background: linear-gradient(180deg, rgba(22, 32, 27, 0.92), rgba(11, 17, 14, 0.96));
+  border: 1px solid rgba(56, 255, 122, 0.32);
+  border-radius: 8px;
+  padding: 9px 8px;
+  margin-bottom: 8px;
+  transition: transform 0.08s ease;
+}
+
+.etch-frame.shaking {
+  animation: etchShake 0.38s ease-in-out;
+}
+
+@keyframes etchShake {
+  0%, 100% { transform: translate(0, 0) rotate(0deg); }
+  20% { transform: translate(-6px, 2px) rotate(-1.5deg); }
+  40% { transform: translate(6px, -2px) rotate(1.5deg); }
+  60% { transform: translate(-5px, -1px) rotate(-1deg); }
+  80% { transform: translate(4px, 2px) rotate(1deg); }
+}
+
+.etch-dials-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  text-align: center;
+}
+
+.etch-dial-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.etch-dial-title {
+  font-size: 10.5px;
+  font-weight: bold;
+  color: var(--accent-soft);
+}
+
+.etch-dial-canvas {
+  width: 96px;
+  height: 96px;
+  cursor: grab;
+  touch-action: none;
+  border-radius: 50%;
+}
+
+.etch-dial-canvas:active {
+  cursor: grabbing;
+}
+
+.etch-volt {
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  color: #e8fff0;
+}
+
+.etch-kbd-hint {
+  font-size: 9.5px;
+  color: var(--text-muted);
+}
+
+/* Logo / Turtle Code & Building Block Pills */
+.block-chip-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-bottom: 6px;
+}
+
+.block-chip {
+  padding: 3px 6px;
+  font-size: 10px;
+  border-radius: 4px;
+  background: rgba(56, 255, 122, 0.10);
+  border: 1px solid rgba(56, 255, 122, 0.28);
+  color: #c8fadb;
+  cursor: pointer;
+}
+
+.block-chip:hover {
+  background: rgba(56, 255, 122, 0.22);
+  border-color: var(--accent);
+}
+
+#turtle-code {
+  width: 100%;
+  height: 98px;
+  resize: vertical;
+  padding: 6px 7px;
+  border-radius: 5px;
+  background: #0a100d;
+  color: #7effa8;
+  border: 1px solid var(--input-border);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 11.5px;
+  line-height: 1.38;
+  user-select: text;
+}
+
+#turtle-code:focus {
+  outline: 1px solid var(--accent);
+  border-color: var(--accent);
+}
+
+.turtle-status {
+  margin-top: 4px;
+  font-size: 10.5px;
+  color: var(--accent-soft);
+}
+
+.turtle-status.error {
+  color: #ff6b7a;
+}
+
+/* Wave Building Blocks Lesson Cards */
+.lesson-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.lesson-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 5px 7px;
+  border-radius: 5px;
+  text-align: left;
+  font-size: 11px;
+  background: #121a16;
+  border: 1px solid #27392f;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.lesson-btn:hover {
+  border-color: var(--accent);
+}
+
+.lesson-btn.active {
+  background: rgba(56, 255, 122, 0.16);
+  border-color: var(--accent);
+  color: #e6ffed;
+}
+
+.lesson-tag {
+  font-size: 9.5px;
+  color: var(--accent-soft);
+  opacity: 0.9;
+}
+
+/* Rig Orientation Step Cards */
+.orient-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-bottom: 8px;
+}
+
+.orient-step-btn {
+  padding: 6px 8px;
+  text-align: left;
+  border-radius: 5px;
+  font-size: 11px;
+  background: #121a16;
+  border: 1px solid #2b3e33;
+  color: var(--text-main);
+  cursor: pointer;
+}
+
+.orient-step-btn.active {
+  background: rgba(56, 255, 122, 0.16);
+  border-color: var(--accent);
+}
+
+.orient-switches {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 6px;
+  background: rgba(56, 255, 122, 0.05);
+  border: 1px solid rgba(56, 255, 122, 0.25);
+  margin-bottom: 7px;
+}
+
+.orient-switches label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11.5px;
+  color: #e4f7ea;
+  cursor: pointer;
+}
+
+.global-save-pill {
+  padding: 5px 7px;
+  border-radius: 5px;
+  background: rgba(56, 255, 122, 0.11);
+  border: 1px solid rgba(56, 255, 122, 0.3);
+  color: #a8f5c2;
+  font-size: 10.5px;
+  line-height: 1.35;
+}

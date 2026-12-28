@@ -209,16 +209,21 @@ class TestHypotrochoidMath(unittest.TestCase):
         self.assertAlmostEqual(compute_tonic_hz("cam60", 7, 2, 0), 72.0, places=6)
 
     def test_project_structure_and_no_script_processor(self):
-        endpoints = ["index.html", "quad-1.html", "drawing.html", "drone.html"]
+        endpoints = ["calibration.html", "index.html", "quad-1.html", "drawing.html", "drone.html", "live.html"]
         required = [
             *endpoints,
             "src/main.js",
+            "src/calibrationMain.js",
+            "src/liveMain.js",
             "src/state/synthState.js",
             "src/dsp/hypotrochoidMath.js",
+            "src/dsp/logoTurtle.js",
             "src/audio/hypotrochoid.worklet.js",
             "src/audio/quadrature.worklet.js",
             "src/audio/galvo.worklet.js",
             "src/audio/tanpura.worklet.js",
+            "src/audio/calibration.worklet.js",
+            "src/audio/live.worklet.js",
             "src/audio/audioEngine.js",
             "src/audio/wavExporter.js",
             "src/visuals/oscilloscopeRenderer.js",
@@ -228,6 +233,7 @@ class TestHypotrochoidMath(unittest.TestCase):
             "src/ui/suiteCommon.js",
             "src/styles/hud.css",
             "src/styles/main.css",
+            "src/styles/calibration.css",
         ]
         for rel in required:
             path = ROOT / rel
@@ -240,15 +246,23 @@ class TestHypotrochoidMath(unittest.TestCase):
             html = (ROOT / page).read_text(encoding="utf-8")
             self.assertIn("src/styles/hud.css", html, f"{page} missing shared hud.css")
             self.assertIn('id="mode-nav"', html, f"{page} missing top mode-nav bar")
+            self.assertIn('href="./calibration.html"', html, f"{page} missing Calibration nav link")
             self.assertIn("<h3>DC-Coupled Output</h3>", html, f"{page} missing unified DC-Coupled Output header")
             self.assertIn('id="gain-tau"', html, f"{page} missing unified Gain Glide")
             self.assertIn('id="fade-in-btn"', html, f"{page} missing Fade In button")
             self.assertIn('id="fade-out-btn"', html, f"{page} missing Fade Out button")
-            self.assertIn('id="invert-x"', html, f"{page} missing Inv X")
-            self.assertIn('id="invert-y"', html, f"{page} missing Inv Y")
-            self.assertIn('id="swap-xy"', html, f"{page} missing Swap X/Y")
             self.assertIn('id="eq-reset-btn"', html, f"{page} missing Flat EQ reset button")
             self.assertIn('class="eq-slider"', html, f"{page} missing 6-band EQ panel")
+
+            if page == "calibration.html":
+                self.assertIn('id="invert-x"', html, "calibration.html missing Inv X")
+                self.assertIn('id="invert-y"', html, "calibration.html missing Inv Y")
+                self.assertIn('id="swap-xy"', html, "calibration.html missing Swap X/Y")
+            else:
+                self.assertNotIn('id="invert-x"', html, f"{page} should not duplicate Inv X")
+                self.assertNotIn('id="invert-y"', html, f"{page} should not duplicate Inv Y")
+                self.assertNotIn('id="swap-xy"', html, f"{page} should not duplicate Swap X/Y")
+                self.assertIn('id="rig-cal-badge"', html, f"{page} missing Rig Calibration status link")
 
 
 if __name__ == "__main__":

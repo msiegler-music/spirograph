@@ -28,7 +28,12 @@ export class AudioEngine {
     this.eqNodes = [];
     /** @type {AnalyserNode | null} */
     this.analyserNode = null;
+    this.outputSink = null;
     this.isPlaying = false;
+  }
+
+  setOutputSink(sinkCtrl) {
+    this.outputSink = sinkCtrl;
   }
 
   /**
@@ -42,6 +47,14 @@ export class AudioEngine {
     this.ctx = new AudioCtx();
     if (this.ctx.state === 'suspended') {
       await this.ctx.resume();
+    }
+    try {
+      const savedSink = localStorage.getItem('spirograph.laserSinkId');
+      if (savedSink && typeof this.ctx.setSinkId === 'function') {
+        await this.ctx.setSinkId(savedSink);
+      }
+    } catch {
+      // ignore if saved output device is no longer connected
     }
 
     const workletUrl = new URL(`./hypotrochoid.worklet.js?t=${Date.now()}`, import.meta.url);
@@ -87,6 +100,10 @@ export class AudioEngine {
     }
     prev.connect(this.analyserNode);
     this.analyserNode.connect(this.ctx.destination);
+    if (this.outputSink) {
+      await this.outputSink.attachMirrorSource(this.ctx, prev);
+      await this.outputSink.applyToContext(this.ctx);
+    }
 
     this.isPlaying = true;
     this.syncState(state);
@@ -97,6 +114,7 @@ export class AudioEngine {
    */
   async stop() {
     if (!this.isPlaying) return;
+    if (this.outputSink) this.outputSink.stopMirror();
     if (this.workletNode) {
       this.workletNode.disconnect();
       this.workletNode = null;

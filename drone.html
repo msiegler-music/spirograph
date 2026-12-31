@@ -27,6 +27,7 @@
     <a href="./drawing.html">Galvo Vector Lab</a>
     <a href="./drone.html" class="active">Tanpura Drone</a>
     <a href="./live.html">Live</a>
+    <a href="./battlezone.html">Battlezone</a>
   </nav>
   <canvas id="scope-canvas"></canvas>
 
@@ -196,7 +197,7 @@
       <div class="divider"></div>
       <div class="row">
         <label for="galvo-lpf">Galvo LPF</label>
-        <input type="range" id="galvo-lpf" min="150" max="3500" step="25" value="1200" />
+        <input type="range" id="galvo-lpf" min="150" max="6400" step="25" value="1200" />
         <span id="galvo-lpf-val" class="val">1200Hz</span>
       </div>
     </section>
@@ -295,6 +296,7 @@
     import {
       createEqChain,
       bindEqControls,
+      bindOutputSinkControl,
       bindPolarityControls,
       initPatchManager,
       attachRightPanelResets,
@@ -437,12 +439,14 @@
     }
 
     const audioBtn = document.getElementById('audio-btn');
+    const outputSink = bindOutputSinkControl({ getCtx: () => audioCtx });
     async function startAudio() {
       if (isPlaying) return;
       try {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         audioCtx = new AudioCtx();
         if (audioCtx.state === 'suspended') await audioCtx.resume();
+        await outputSink.applyToContext(audioCtx);
         await audioCtx.audioWorklet.addModule(new URL(`./src/audio/tanpura.worklet.js?t=${Date.now()}`, import.meta.url));
         workletNode = new AudioWorkletNode(audioCtx, 'tanpura-drone-processor', {
           numberOfInputs: 0,
@@ -462,6 +466,7 @@
         analyserR.fftSize = 1024;
 
         prev.connect(audioCtx.destination);
+        await outputSink.attachMirrorSource(audioCtx, prev);
         prev.connect(splitter);
         splitter.connect(analyserL, 0);
         splitter.connect(analyserR, 1);

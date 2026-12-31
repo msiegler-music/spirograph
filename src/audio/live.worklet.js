@@ -456,7 +456,7 @@ class LiveVizProcessor extends AudioWorkletProcessor {
         if (msg.fmInject !== undefined) this.fmInject = Math.max(0, Math.min(1, msg.fmInject));
         if (msg.gain !== undefined) this.gain = msg.gain;
         if (msg.gainTauSec !== undefined) this.gainTauSec = Math.max(0.05, msg.gainTauSec);
-        if (msg.galvoCutoff !== undefined) this.galvoCutoff = Math.max(100, Math.min(3500, msg.galvoCutoff));
+        if (msg.galvoCutoff !== undefined) this.galvoCutoff = Math.max(100, Math.min(6400, msg.galvoCutoff));
         if (msg.slewLimit !== undefined) this.slewLimit = Math.max(0.001, msg.slewLimit);
         if (msg.invertX !== undefined) this.invertX = msg.invertX ? -1 : 1;
         if (msg.invertY !== undefined) this.invertY = msg.invertY ? -1 : 1;
@@ -615,14 +615,12 @@ class LiveVizProcessor extends AudioWorkletProcessor {
       if (gx > 1.0) gx = 1.0; else if (gx < -1.0) gx = -1.0;
       if (gy > 1.0) gy = 1.0; else if (gy < -1.0) gy = -1.0;
 
-      const omega = twoPi * curCutoff;
-      const kSpring = omega * omega;
-      const cDamp = 2 * omega;
-
-      const accX = kSpring * (gx - curX) - cDamp * velX;
-      const accY = kSpring * (gy - curY) - cDamp * velY;
-      let stepX = (velX + accX * dt) * dt;
-      let stepY = (velY + accY * dt) * dt;
+      // Unconditionally stable 2-pole critically-damped exponential LPF (zero ringing up to 6400Hz+)
+      const lpA = 1.0 - Math.exp(-twoPi * curCutoff * dt);
+      velX += lpA * (gx - velX);
+      velY += lpA * (gy - velY);
+      let stepX = lpA * (velX - curX);
+      let stepY = lpA * (velY - curY);
 
       const stepSq = stepX * stepX + stepY * stepY;
       if (stepSq > slewSq) {
@@ -630,8 +628,6 @@ class LiveVizProcessor extends AudioWorkletProcessor {
         stepX *= sc;
         stepY *= sc;
       }
-      velX = stepX / dt;
-      velY = stepY / dt;
       curX += stepX;
       curY += stepY;
 

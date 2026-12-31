@@ -17,6 +17,7 @@
     <a href="./drawing.html" class="active">Galvo Vector Lab</a>
     <a href="./drone.html">Tanpura Drone</a>
     <a href="./live.html">Live</a>
+    <a href="./battlezone.html">Battlezone</a>
   </nav>
   <canvas id="galvo-canvas"></canvas>
 
@@ -171,12 +172,12 @@
       </div>
       <div class="row">
         <label for="slew-limit">Slew Limit</label>
-        <input type="range" id="slew-limit" min="0.0005" max="0.03" step="0.0005" value="0.015" />
+        <input type="range" id="slew-limit" min="0.0005" max="0.150" step="0.001" value="0.015" />
         <span id="slew-limit-val" class="val">0.0150</span>
       </div>
       <div class="row">
         <label for="galvo-lpf">Galvo LPF</label>
-        <input type="range" id="galvo-lpf" min="100" max="3000" step="25" value="600" />
+        <input type="range" id="galvo-lpf" min="100" max="6400" step="25" value="600" />
         <span id="galvo-lpf-val" class="val">600Hz</span>
       </div>
       <div class="row">
@@ -220,6 +221,7 @@
     import {
       createEqChain,
       bindEqControls,
+      bindOutputSinkControl,
       bindPolarityControls,
       initPatchManager,
       attachRightPanelResets,
@@ -915,8 +917,10 @@
 
     // --- Audio Engine ---
     const audioBtn = document.getElementById('audio-btn');
+    const outputSink = bindOutputSinkControl({ getCtx: () => audioCtx });
     audioBtn.addEventListener('click', async () => {
       if (isAudioPlaying) {
+        outputSink.stopMirror();
         if (workletNode) workletNode.disconnect();
         if (audioCtx) await audioCtx.close();
         audioCtx = null;
@@ -930,6 +934,7 @@
           const AudioCtx = window.AudioContext || window.webkitAudioContext;
           audioCtx = new AudioCtx();
           if (audioCtx.state === 'suspended') await audioCtx.resume();
+          await outputSink.applyToContext(audioCtx);
           await audioCtx.audioWorklet.addModule(new URL(`./src/audio/galvo.worklet.js?t=${Date.now()}`, import.meta.url));
           workletNode = new AudioWorkletNode(audioCtx, 'galvo-scanner-processor', {
             numberOfInputs: 0,
@@ -939,6 +944,7 @@
           eqNodes = createEqChain(audioCtx, eqCtrl.sliders);
           workletNode.connect(eqNodes[0]);
           eqNodes[eqNodes.length - 1].connect(audioCtx.destination);
+          await outputSink.attachMirrorSource(audioCtx, eqNodes[eqNodes.length - 1]);
           isAudioPlaying = true;
           audioBtn.textContent = 'Stop Audio';
           audioBtn.classList.add('live');

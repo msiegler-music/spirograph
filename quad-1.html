@@ -46,6 +46,7 @@
     <a href="./drawing.html">Galvo Vector Lab</a>
     <a href="./drone.html">Tanpura Drone</a>
     <a href="./live.html">Live</a>
+    <a href="./battlezone.html">Battlezone</a>
   </nav>
   <canvas id="main-canvas"></canvas>
 
@@ -201,6 +202,7 @@
     import {
       createEqChain,
       bindEqControls,
+      bindOutputSinkControl,
       bindPolarityControls,
       initPatchManager,
       attachRightPanelResets,
@@ -308,8 +310,13 @@
         }
 
         // --- App Logic ---
+        const outputSink = bindOutputSinkControl({
+            getCtx: () => audioCtx,
+            anchorEl: audioToggleButton,
+        });
         async function toggleAudio() {
             if (isAudioPlaying) {
+                outputSink.stopMirror();
                 if (workletNode) workletNode.disconnect();
                 if (audioCtx) await audioCtx.close();
                 audioCtx = null; workletNode = null; eqNodes = []; isAudioPlaying = false;
@@ -319,6 +326,7 @@
                 try {
                     audioCtx = new (window.AudioContext || window.webkitAudioContext)();
                     if (audioCtx.state === 'suspended') await audioCtx.resume();
+                    await outputSink.applyToContext(audioCtx);
                     await audioCtx.audioWorklet.addModule(new URL(`./src/audio/quadrature.worklet.js?t=${Date.now()}`, import.meta.url));
                     workletNode = new AudioWorkletNode(audioCtx, 'quadrature-matrix-processor', {
                         numberOfInputs: 0,
@@ -332,6 +340,7 @@
                     workletNode.connect(gainNode);
                     gainNode.connect(eqNodes[0]);
                     eqNodes[eqNodes.length - 1].connect(audioCtx.destination);
+                    await outputSink.attachMirrorSource(audioCtx, eqNodes[eqNodes.length - 1]);
 
                     isAudioPlaying = true;
                     audioToggleButton.textContent = 'Stop Audio';

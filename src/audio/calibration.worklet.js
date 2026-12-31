@@ -110,7 +110,7 @@ class CalibrationGalvoProcessor extends AudioWorkletProcessor {
         if (msg.dcY !== undefined) this.dcY = Math.max(-1, Math.min(1, msg.dcY));
         if (msg.scanHz !== undefined) this.scanHz = Math.max(0.05, msg.scanHz);
         if (msg.slewLimit !== undefined) this.slewLimit = Math.max(0.0002, msg.slewLimit);
-        if (msg.galvoCutoff !== undefined) this.galvoCutoff = Math.max(60, Math.min(4500, msg.galvoCutoff));
+        if (msg.galvoCutoff !== undefined) this.galvoCutoff = Math.max(60, Math.min(6400, msg.galvoCutoff));
         if (msg.cornerDwell !== undefined && msg.cornerDwell !== this.cornerDwell) {
           this.cornerDwell = msg.cornerDwell | 0;
           this.rebuildDwellPath();

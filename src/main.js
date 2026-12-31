@@ -7,9 +7,12 @@ import { AudioEngine } from './audio/audioEngine.js';
 import { OscilloscopeRenderer } from './visuals/oscilloscopeRenderer.js';
 import { SpectrumRenderer } from './visuals/spectrumRenderer.js';
 import { initControls } from './ui/controls.js';
+import { attachEqSpectrum, bindOutputSinkControl } from './ui/suiteCommon.js';
 
 const state = createInitialState();
 const audioEngine = new AudioEngine();
+audioEngine.setOutputSink(bindOutputSinkControl({ getCtx: () => audioEngine.ctx }));
+attachEqSpectrum({ getNodes: () => audioEngine.eqNodes, getCtx: () => audioEngine.ctx });
 
 const oscCanvas = /** @type {HTMLCanvasElement} */ (
   document.getElementById('oscilloscope-canvas')

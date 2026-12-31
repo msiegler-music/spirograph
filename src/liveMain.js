@@ -11,6 +11,7 @@
 import {
   attachRightPanelResets,
   bindEqControls,
+  bindOutputSinkControl,
   bindPolarityControls,
   createEqChain,
 } from './ui/suiteCommon.js';
@@ -189,6 +190,7 @@ const barDots = [
   document.getElementById('bar-dot-4'),
 ];
 const audioBtn = document.getElementById('audio-btn');
+const outputSink = bindOutputSinkControl({ getCtx: () => outCtx });
 
 const eqCtrl = bindEqControls({
   getNodes: () => eqNodes,
@@ -478,6 +480,7 @@ micSelect.addEventListener('change', () => {
 // --- Laser Output ---
 audioBtn.addEventListener('click', async () => {
   if (isOutputLive) {
+    outputSink.stopMirror();
     if (workletNode) workletNode.disconnect();
     if (outCtx) await outCtx.close();
     outCtx = null;
@@ -488,6 +491,7 @@ audioBtn.addEventListener('click', async () => {
     isOutputLive = false;
     audioBtn.textContent = 'Start Laser Output';
     audioBtn.classList.remove('live');
+    outputSink.applyToContext(null);
   } else {
     try {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -521,6 +525,8 @@ audioBtn.addEventListener('click', async () => {
       audioBtn.textContent = 'Stop Laser Output';
       audioBtn.classList.add('live');
       syncWorkletParams();
+      await outputSink.attachMirrorSource(outCtx, tail);
+      await outputSink.applyToContext(outCtx);
     } catch (err) {
       console.error('Failed to start Live Viz AudioWorklet:', err);
     }

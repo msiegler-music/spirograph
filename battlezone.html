@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Laser Battlezone — 1980 X-Y Galvo Vector Tank</title>
+  <link rel="stylesheet" href="./src/styles/hud.css" />
+  <style>
+    .bz-stats {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr;
+      gap: 6px;
+      margin: 8px 0;
+    }
+    .bz-stat {
+      background: rgba(56, 255, 122, 0.07);
+      border: 1px solid rgba(56, 255, 122, 0.30);
+      border-radius: 5px;
+      padding: 6px 4px;
+      text-align: center;
+    }
+    .bz-stat .lbl {
+      display: block;
+      font-size: 9px;
+      color: var(--text-muted);
+      letter-spacing: 0.06em;
+    }
+    .bz-stat .num {
+      display: block;
+      font-size: 15px;
+      font-weight: bold;
+      color: #38ff7a;
+      font-variant-numeric: tabular-nums;
+    }
+    #radar-canvas {
+      width: 156px;
+      height: 156px;
+      display: block;
+      margin: 6px auto;
+      background: #050a07;
+      border: 1px solid rgba(56, 255, 122, 0.35);
+      border-radius: 50%;
+    }
+    .keys-help {
+      font-size: 10.5px;
+      line-height: 1.5;
+      color: var(--text-muted);
+    }
+    .keys-help b {
+      color: #d6fbe2;
+    }
+    .bz-banner {
+      font-size: 11px;
+      font-weight: bold;
+      color: #ffe066;
+      min-height: 16px;
+      margin-top: 4px;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <nav id="mode-nav">
+    <a href="./calibration.html">Calibration</a>
+    <a href="./index.html">Hypotrochoid</a>
+    <a href="./quad-1.html">Quadrature Matrix</a>
+    <a href="./drawing.html">Galvo Vector Lab</a>
+    <a href="./drone.html">Tanpura Drone</a>
+    <a href="./live.html">Live</a>
+    <a href="./battlezone.html" class="active">Battlezone</a>
+  </nav>
+  <canvas id="bz-canvas"></canvas>
+
+  <!-- Left HUD: Battlezone Radar, Score & Controls -->
+  <aside id="hud-left" class="hud">
+    <section class="panel">
+      <h3>LASER BATTLEZONE</h3>
+      <div class="bz-stats">
+        <div class="bz-stat"><span class="lbl">SCORE</span><span id="stat-score" class="num">0</span></div>
+        <div class="bz-stat"><span class="lbl">TANKS</span><span id="stat-lives" class="num">3</span></div>
+        <div class="bz-stat"><span class="lbl">WAVE</span><span id="stat-wave" class="num">1</span></div>
+      </div>
+      <canvas id="radar-canvas" width="160" height="160"></canvas>
+      <div class="btn-row" style="margin: 6px 0;">
+        <button type="button" id="fire-btn">FIRE [SPACE]</button>
+        <button type="button" id="restart-btn">Restart [R]</button>
+      </div>
+      <div class="row" style="margin: 4px 0 6px;">
+        <label class="toggle-label">
+          <input type="checkbox" id="explore-only" checked />
+          <span>Explore-Only (No Baddies)</span>
+        </label>
+      </div>
+      <div id="bz-banner" class="bz-banner"></div>
+      <div class="keys-help">
+        <b>W / S</b> or <b>↑ / ↓</b> — Drive Forward / Reverse<br />
+        <b>A / D</b> or <b>← / →</b> — Rotate Tank<br />
+        <b>SPACE</b> or <b>Click Canvas</b> — Fire Cannon<br />
+        <b>R</b> — Restart Mission
+      </div>
+      <div class="divider"></div>
+      <div class="row">
+        <label for="bz-mtn">Mountain Height</label>
+        <input type="range" id="bz-mtn" min="0.2" max="2.0" step="0.1" value="1.0" />
+        <span id="bz-mtn-val" class="val">1.0</span>
+      </div>
+      <div class="row">
+        <label for="bz-obstacles">Obstacles</label>
+        <input type="range" id="bz-obstacles" min="0" max="18" step="1" value="8" />
+        <span id="bz-obstacles-val" class="val">8</span>
+      </div>
+      <div class="row">
+        <label for="bz-grid">Ground Grid</label>
+        <input type="range" id="bz-grid" min="0" max="6" step="1" value="2" />
+        <span id="bz-grid-val" class="val">2</span>
+      </div>
+      <div class="row">
+        <label for="bz-dof">DOF / Range</label>
+        <input type="range" id="bz-dof" min="10" max="80" step="2" value="40" />
+        <span id="bz-dof-val" class="val">40m</span>
+      </div>
+      <div class="row">
+        <label class="toggle-label">
+          <input type="checkbox" id="bz-full3d" checked />
+          <span>Full 3D Wireframes</span>
+        </label>
+      </div>
+      <div class="row">
+        <label class="toggle-label">
+          <input type="checkbox" id="bz-reticle" checked />
+          <span>Show Target Reticle</span>
+        </label>
+      </div>
+      <div class="divider"></div>
+      <div class="row">
+        <label for="bz-palette">CRT Color</label>
+        <select id="bz-palette">
+          <option value="emerald" selected>1980 CRT Emerald</option>
+          <option value="amber">Solar Amber</option>
+          <option value="cyber">Cyber Cyan / Magenta</option>
+          <option value="rgb">RGB Laser Prism</option>
+        </select>
+      </div>
+      <div class="row">
+        <label for="scan-hz">Scan Rate</label>
+        <input type="range" id="scan-hz" min="20" max="75" step="1" value="38" />
+        <span id="scan-hz-val" class="val">38Hz</span>
+      </div>
+    </section>
+  </aside>
+
+  <!-- Right HUD: Unified DC-Coupled Dual-Output & 6-Band EQ -->
+  <aside id="hud-right" class="hud">
+    <section class="panel">
+      <div class="panel-head">
+        <h3>DC-Coupled Output</h3>
+        <button type="button" class="mini-btn panel-reset-btn">Reset</button>
+      </div>
+      <button type="button" id="audio-btn">Start Laser Output</button>
+      <div id="output-status" class="viz-status" style="font-size: 10.5px; color: var(--accent-soft); margin: 4px 0 6px;">Output idle — pick Laser DAC above</div>
+      <div class="row">
+        <label for="gain">Output Gain</label>
+        <input type="range" id="gain" min="0" max="1.5" step="0.01" value="0.80" />
+        <span id="gain-val" class="val">0.80</span>
+      </div>
+      <div class="row">
+        <label for="persistence">Trail (ms)</label>
+        <input type="range" id="persistence" min="0" max="400" step="10" value="95" />
+        <span id="persistence-val" class="val">95ms</span>
+      </div>
+      <a href="./calibration.html" id="rig-cal-badge" class="rig-cal-link">Rig: Standard — Calibrate ↗</a>
+      <div class="divider"></div>
+      <div class="row">
+        <label for="galvo-lpf">Galvo LPF</label>
+        <input type="range" id="galvo-lpf" min="250" max="6400" step="25" value="1400" />
+        <span id="galvo-lpf-val" class="val">1400Hz</span>
+      </div>
+      <div class="row">
+        <label for="slew-limit">Slew Limit</label>
+        <input type="range" id="slew-limit" min="0.004" max="0.150" step="0.002" value="0.022" />
+        <span id="slew-limit-val" class="val">0.022</span>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <h3>6-Band EQ (dB)</h3>
+        <button type="button" id="eq-reset-btn" class="mini-btn">Flat</button>
+      </div>
+      <div class="eq-grid">
+        <div class="eq-band"><span class="eq-val" id="eq-val-0">0</span><input type="range" class="eq-slider" data-eq-index="0" min="-40" max="0" step="1" value="0" /><span class="eq-freq">500</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-1">0</span><input type="range" class="eq-slider" data-eq-index="1" min="-40" max="0" step="1" value="0" /><span class="eq-freq">1k</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-2">0</span><input type="range" class="eq-slider" data-eq-index="2" min="-40" max="0" step="1" value="0" /><span class="eq-freq">2k</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-3">0</span><input type="range" class="eq-slider" data-eq-index="3" min="-40" max="0" step="1" value="0" /><span class="eq-freq">4k</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-4">0</span><input type="range" class="eq-slider" data-eq-index="4" min="-40" max="0" step="1" value="0" /><span class="eq-freq">8k</span></div>
+        <div class="eq-band"><span class="eq-val" id="eq-val-5">0</span><input type="range" class="eq-slider" data-eq-index="5" min="-40" max="0" step="1" value="0" /><span class="eq-freq">16k</span></div>
+      </div>
+    </section>
+  </aside>
+
+  <script type="module" src="./src/battlezoneMain.js"></script>
+</body>
+</html>

@@ -15,6 +15,7 @@
 import {
   attachRightPanelResets,
   bindEqControls,
+  bindOutputSinkControl,
   bindPolarityControls,
   createEqChain,
 } from './ui/suiteCommon.js';
@@ -256,6 +257,7 @@ export function initCalibrationApp() {
 
   // --- Audio Lifecycle ---
   const audioBtn = document.getElementById('audio-btn');
+  const outputSink = bindOutputSinkControl({ getCtx: () => audioCtx });
   const eqCtrl = bindEqControls({
     getNodes: () => eqNodes,
     getCtx: () => audioCtx,
@@ -263,6 +265,7 @@ export function initCalibrationApp() {
 
   audioBtn.addEventListener('click', async () => {
     if (isPlaying) {
+      outputSink.stopMirror();
       if (workletNode) workletNode.disconnect();
       if (audioCtx) await audioCtx.close();
       audioCtx = null;
@@ -278,6 +281,7 @@ export function initCalibrationApp() {
         const AudioCtx = window.AudioContext || window.webkitAudioContext;
         audioCtx = new AudioCtx();
         if (audioCtx.state === 'suspended') await audioCtx.resume();
+        await outputSink.applyToContext(audioCtx);
         await audioCtx.audioWorklet.addModule(
           new URL(`./audio/calibration.worklet.js?t=${Date.now()}`, import.meta.url)
         );
@@ -298,6 +302,7 @@ export function initCalibrationApp() {
         analyserR.fftSize = 1024;
 
         tail.connect(audioCtx.destination);
+        await outputSink.attachMirrorSource(audioCtx, tail);
         tail.connect(splitter);
         splitter.connect(analyserL, 0);
         splitter.connect(analyserR, 1);

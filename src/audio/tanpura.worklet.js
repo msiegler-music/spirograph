@@ -225,7 +225,7 @@ class TanpuraDroneProcessor extends AudioWorkletProcessor {
     const jawariStep = 0.17 * twoPi * dt;
     const bridgeStep = 0.11 * twoPi * dt; // Slow rotating contact normal (~9s period)
     const tgtPluckMix = this.pluckMode ? 1.0 : 0.0;
-    const tgtGalvoCutoff = Math.max(80, Math.min(4000, this.galvoCutoff));
+    const tgtGalvoCutoff = Math.max(80, Math.min(6400, this.galvoCutoff));
     const invX = this.invertX;
     const invY = this.invertY;
     const swapXY = this.swapXY;

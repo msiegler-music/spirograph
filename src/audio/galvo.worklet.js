@@ -189,7 +189,7 @@ class GalvoScannerProcessor extends AudioWorkletProcessor {
     const slew = this.slewLimit;
     const slewSq = slew * slew;
     // Critically-damped 2nd-order spring (zeta = 1.0): zero overshoot, smooths acceleration
-    const omega = twoPi * Math.max(50, Math.min(4000, this.galvoCutoff));
+    const omega = twoPi * Math.max(50, Math.min(6400, this.galvoCutoff));
     const kSpring = omega * omega;
     const cDamp = 2 * omega;
     const tgtGain = this.gain;
